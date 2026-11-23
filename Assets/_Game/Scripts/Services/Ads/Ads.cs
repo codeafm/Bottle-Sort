@@ -18,6 +18,9 @@ namespace BottleSort.Services
         static ScreenId _screen = ScreenId.Splash;
         static BannerPlacement _bannerShown;
         static bool _busy;
+        // Баннер Yandex уже загружался в этот плейсмент. Новый грузится скрытым, при ошибке остаётся старый,
+        // так что после первой загрузки место под баннер больше не пустует.
+        static readonly bool[] _yandexBannerLoaded = new bool[3];
 
         public static IAdsService Service => _service;
 
@@ -41,11 +44,15 @@ namespace BottleSort.Services
             _service = CreateService(thread, config);
             _started = false;
             _bannerShown = BannerPlacement.None;
+            Array.Clear(_yandexBannerLoaded, 0, _yandexBannerLoaded.Length);
             _banners = new BannerScheduler(placement =>
                 _service.LoadBanner(placement, loaded =>
                 {
                     Debug.Log($"[Ads] Banner {placement}: {(loaded ? "loaded" : "failed, keeping the old one")}");
+                    if (loaded)
+                        _yandexBannerLoaded[(int)placement] = true;
                     _banners.OnLoaded(placement, loaded);
+                    UpdatePromo();
                 }));
             RewardedAds.Handler = ShowRewarded;
             // Пока идёт межстраничная, ролик за награду показать нельзя — кнопка скажет об этом, а не промолчит.
@@ -211,6 +218,7 @@ namespace BottleSort.Services
             var placement = wanted
                 ? BannerRules.SharedWhenSameUnit(BannerRules.PlacementOf(_screen), _sharedBanner)
                 : BannerPlacement.None;
+            UpdatePromo(placement);
             // Меняем только при настоящем переходе: Меню ↔ Карта ↔ Магазин — один и тот же баннер меню.
             if (placement == _bannerShown)
                 return;
@@ -221,5 +229,11 @@ namespace BottleSort.Services
             else
                 service.ShowBanner(placement);
         }
+
+        // Пока Yandex ничего не показал в этом месте, там наши другие игры.
+        static void UpdatePromo() => UpdatePromo(_bannerShown);
+
+        static void UpdatePromo(BannerPlacement placement) =>
+            PromoBanner.SetVisible(placement != BannerPlacement.None && !_yandexBannerLoaded[(int)placement]);
     }
 }
