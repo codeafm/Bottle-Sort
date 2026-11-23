@@ -46,7 +46,19 @@ namespace BottleSort.Editor
                 targetGroup = BuildTargetGroup.Android,
                 options = BuildOptions.None
             };
-            var report = BuildPipeline.BuildPlayer(options);
+            // Тестовый APK собирается и там, где ключа нет: тогда отладочная подпись, настройка проекта потом возвращается
+            bool customKeystore = PlayerSettings.Android.useCustomKeystore;
+            if (!signed)
+                PlayerSettings.Android.useCustomKeystore = false;
+            BuildReport report;
+            try
+            {
+                report = BuildPipeline.BuildPlayer(options);
+            }
+            finally
+            {
+                PlayerSettings.Android.useCustomKeystore = customKeystore;
+            }
             var summary = report.summary;
             Debug.Log($"[Build] {summary.result}: {path}, {summary.totalSize / (1024 * 1024)} MB, {summary.totalTime:mm\\:ss}, errors {summary.totalErrors}, signed {(signed ? "release key" : "debug")}");
             if (Application.isBatchMode && summary.result != BuildResult.Succeeded)

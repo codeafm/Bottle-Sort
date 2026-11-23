@@ -836,7 +836,9 @@ namespace BottleSort.Editor.Vfx
             importer.mipmapEnabled = true;
             importer.wrapMode = TextureWrapMode.Clamp;
             importer.filterMode = FilterMode.Trilinear;
-            importer.npotScale = TextureImporterNPOTScale.None;
+            // С mip-картами Unity сжимает только степень двойки, иначе молча кладёт RGBA32 в 4–8 раз тяжелее.
+            // Растяжение до 512x1024 или 1024x1024 не портит картинку: шейдер читает её в долях, а не в пикселях.
+            importer.npotScale = TextureImporterNPOTScale.ToNearest;
             importer.textureCompression = TextureImporterCompression.CompressedHQ;
             SetMobileFormat(importer, TextureImporterFormat.ASTC_4x4);
             importer.SaveAndReimport();

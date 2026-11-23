@@ -738,6 +738,9 @@ namespace BottleSort.Gameplay
                     texture.width / (area.width * BottleGeometry.UnitSize), 0, SpriteMeshType.FullRect);
                 frontSprite.name = shapeArt.id + " front";
                 frontSprite.hideFlags = HideFlags.DontSave;
+                // Текстура при импорте растянута до степени двойки: возвращаем спрайту пропорции области формы
+                float stretch = area.height / area.width * texture.width / texture.height;
+                frontRenderer.transform.localScale = new Vector3(1f, stretch, 1f);
             }
             frontRenderer.sprite = frontSprite;
 
