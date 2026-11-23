@@ -3,11 +3,11 @@ using UnityEngine;
 namespace BottleSort.Gameplay
 {
     // Струя от горлышка до поверхности плюс круги и капли там, где она входит в воду.
-    // Размеры из макета (ширина 9 px, круги 26x9, капли 3–4 px) при бутылке шириной 70 px.
+    // Размеры при бутылке шириной 70 px: струя 13 px (в макете было 9, выглядело ниточкой), круги 26x9, капли 3–4 px.
     public sealed class PourStream : MonoBehaviour
     {
         const float CssToWorld = 2f / 70f;
-        const float StreamWidth = 9f * CssToWorld;
+        const float StreamWidth = 13f * CssToWorld;
         const float StreamShareOfQuad = 0.34f;
         const float GrowSeconds = 0.14f;
         const float CutSeconds = 0.12f;

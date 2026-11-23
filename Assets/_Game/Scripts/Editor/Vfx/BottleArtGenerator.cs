@@ -201,6 +201,7 @@ namespace BottleSort.Editor.Vfx
 
             art.bottleShader = Shader.Find("BottleSort/Bottle");
             art.streamShader = Shader.Find("BottleSort/PourStream");
+            art.clothShader = Shader.Find("BottleSort/Cloth");
             art.backgroundShader = Shader.Find("BottleSort/Background");
             art.spriteMaterial = CreateMaterial(MaterialsDir + "/SpritePremultiplied.mat", 0f);
             art.additiveMaterial = CreateMaterial(MaterialsDir + "/SpriteAdditive.mat", 1f);

@@ -112,6 +112,18 @@ namespace BottleSort.Tests
         }
 
         [Test]
+        public void MatchesBruteForceWithCloth()
+        {
+            var state = LevelState.FromLayout(3, "RGB GBR BRG - -");
+            state[2].ClothLeft = 1;
+
+            var result = Solver.Solve(state);
+            Assert.AreEqual(BruteForceLength(state), result.IsSolved ? result.Length : -1);
+            if (result.IsSolved)
+                AssertSolutionWins(state, result);
+        }
+
+        [Test]
         public void MatchesBruteForceWithBigFlask()
         {
             foreach (var layout in new[] { "RGB GBR BRG", "RRG GBB BGR -", "GRB BGR RBG" })

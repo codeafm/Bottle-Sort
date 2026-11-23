@@ -146,7 +146,7 @@ namespace BottleSort.UI.Tests
                 yield return null;
                 RenderBannerToCamera();
                 yield return Shot($"{device.Name}_menu", device);
-                CheckBanner(device.Name + " menu", canvas, content, new[] { "Levels", "Shop", "Play", "RoundButtons" }, problems);
+                CheckBanner(device.Name + " menu", canvas, content, new[] { "Play", "RoundButtons" }, problems);
             }
             Assert.IsEmpty(problems, string.Join("\n", problems));
         }

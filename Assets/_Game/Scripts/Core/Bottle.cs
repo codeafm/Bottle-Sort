@@ -4,7 +4,7 @@ using System.Text;
 namespace BottleSort.Core
 {
     // Слои хранятся снизу вверх. Свойства из первой группы задаются при создании уровня и не меняются,
-    // вторая группа (слои, лёд, замок, скрытые, перевороты) меняется по ходу игры.
+    // вторая группа (слои, лёд, замок, ткань, скрытые, перевороты) меняется по ходу игры.
     public sealed class Bottle
     {
         public const int MaxCapacity = 10;
@@ -26,6 +26,8 @@ namespace BottleSort.Core
         public int FrozenTurns { get; set; }
         public bool IsLocked { get; set; }
         public int FlipsLeft { get; set; }
+        // Бутылка под тканью: не видно, что внутри, и трогать нельзя. Ткань слетает, когда собрано столько бутылок.
+        public int ClothLeft { get; set; }
 
         public Bottle(int capacity, string shape = DefaultShape, int acceptColor = Palette.AnyColor,
             int lockColor = Palette.AnyColor, int pourLimit = 0, bool canPourOut = true, byte[] recipe = null)
@@ -50,7 +52,8 @@ namespace BottleSort.Core
         public bool IsFull => Count == Capacity;
         public int FreeSpace => Capacity - Count;
         public bool IsFrozen => FrozenTurns > 0;
-        public bool IsBlocked => IsLocked || FrozenTurns > 0;
+        public bool IsCovered => ClothLeft > 0;
+        public bool IsBlocked => IsLocked || FrozenTurns > 0 || ClothLeft > 0;
         public int TopColor => Count == 0 ? Palette.AnyColor : layers[Count - 1];
 
         public byte this[int index]
@@ -143,6 +146,7 @@ namespace BottleSort.Core
             copy.FrozenTurns = FrozenTurns;
             copy.IsLocked = IsLocked;
             copy.FlipsLeft = FlipsLeft;
+            copy.ClothLeft = ClothLeft;
             return copy;
         }
 
@@ -170,7 +174,8 @@ namespace BottleSort.Core
         public bool StateEquals(Bottle other)
         {
             if (!HasSameRules(other) || Shape != other.Shape || Count != other.Count || HiddenCount != other.HiddenCount
-                || FrozenTurns != other.FrozenTurns || IsLocked != other.IsLocked || FlipsLeft != other.FlipsLeft)
+                || FrozenTurns != other.FrozenTurns || IsLocked != other.IsLocked || FlipsLeft != other.FlipsLeft
+                || ClothLeft != other.ClothLeft)
                 return false;
             for (int i = 0; i < Count; i++)
                 if (layers[i] != other.layers[i])

@@ -73,26 +73,21 @@ namespace BottleSort.UI.Editor
             Set(screen, "barShine", stage.Find("Progress/Shine").GetComponent<IdleMotion>());
         }
 
-        // Логотип опускается с пружинкой, бутылки поднимаются по очереди, кнопки въезжают снизу одна за другой,
-        // шапка — сверху. Около 0.8 с; после игры то же вдвое быстрее.
+        // Логотип опускается с пружинкой, шапка — сверху, «Играть» и круглые кнопки въезжают снизу одна за другой.
+        // Около 0.7 с; после игры то же вдвое быстрее.
         public static void MenuIntro(MainMenuScreen screen)
         {
             var steps = new List<ScreenMotion.Step>();
             var content = screen.transform.Find("Content");
             Add(steps, content, "Settings", new Vector2(0, 34), 1f, 0.05f, 0.4f);
-            Add(steps, content, "Coins", new Vector2(0, 34), 1f, 0.08f, 0.4f);
+            Add(steps, content, "Gift", new Vector2(0, 34), 1f, 0.07f, 0.4f);
+            Add(steps, content, "Coins", new Vector2(0, 34), 1f, 0.09f, 0.4f);
             Add(steps, content, "Logo", new Vector2(0, 46), 0.94f, 0f, 0.6f, true);
-            var row = content.Find("Hero/Row");
-            for (int i = 1; i <= 5; i++)
-                Add(steps, row, "Bottle " + i, new Vector2(0, -34), 1f, 0.12f + 0.05f * (i - 1), 0.4f, true);
-            Add(steps, row, "Shelf", Vector2.zero, 1f, 0.1f, 0.35f);
+            Add(steps, content, "Play", new Vector2(0, -56), 1f, 0.2f, 0.42f, true);
             var round = content.Find("RoundButtons");
-            Add(steps, round, "Gift", new Vector2(0, -44), 1f, 0.24f, 0.4f, true);
-            Add(steps, round, "Bonus", new Vector2(0, -44), 1f, 0.28f, 0.4f, true);
-            Add(steps, round, "Luck", new Vector2(0, -44), 1f, 0.32f, 0.4f, true);
-            Add(steps, content, "Play", new Vector2(0, -56), 1f, 0.34f, 0.42f, true);
-            Add(steps, content, "Levels", new Vector2(0, -56), 1f, 0.4f, 0.4f);
-            Add(steps, content, "Shop", new Vector2(0, -56), 1f, 0.44f, 0.4f);
+            string[] buttons = { "Shop", "Luck", "Bonus", "Levels" };
+            for (int i = 0; i < buttons.Length; i++)
+                Add(steps, round, buttons[i], new Vector2(0, -44), 1f, 0.28f + 0.04f * i, 0.4f, true);
 
             var motion = MotionOn(screen.gameObject, "Intro", true, steps);
             Set(screen, "intro", motion);

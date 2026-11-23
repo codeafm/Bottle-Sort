@@ -6,14 +6,22 @@ using UnityEngine;
 
 namespace BottleSort.Gameplay
 {
-    // Переливание по фазам макета: подъём 0.15 → перелёт 0.32 → наклон 66° за 0.22 → струя,
-    // по слою за 0.32 → возврат наклона 0.2 → назад 0.34. Правила хода сюда не входят:
-    // вызывающий код уже применил ход и передаёт, какими бутылки стали после него.
+    // Переливание по фазам макета: подъём → перелёт → наклон 66° → струя по слою → возврат наклона → назад.
+    // Тайминги макета игроки сочли медленными, поэтому всё примерно на треть быстрее.
+    // Правила хода сюда не входят: вызывающий код уже применил ход и передаёт, какими бутылки стали после него.
     public sealed class PourAnimator : MonoBehaviour
     {
         public const float TiltDegrees = 66f;
         const float CssToWorld = 2f / 70f;
         const int SortingBoost = 30;
+
+        const float LiftSeconds = 0.1f;
+        const float FlySeconds = 0.22f;
+        const float TiltSeconds = 0.16f;
+        const float StreamLeadSeconds = 0.05f;
+        const float LevelTailSeconds = 0.03f;
+        const float UntiltSeconds = 0.14f;
+        const float ReturnSeconds = 0.24f;
 
         sealed class Run
         {
@@ -26,6 +34,9 @@ namespace BottleSort.Gameplay
             public int TargetHiddenAfter;
             public PourStream Stream;
             public Coroutine Routine;
+            // Бутылка висит над целью: следующая в эту же цель ждёт, пока она отойдёт
+            public bool AtTarget;
+            public bool StreamDone;
         }
 
         readonly List<Run> runs = new List<Run>();
@@ -44,7 +55,37 @@ namespace BottleSort.Gameplay
             return false;
         }
 
-        public static float DurationFor(int layers) => 0.76f + layers * BottleView.LayerStepSeconds + 0.04f + 0.56f;
+        // Бутылка летит, наклоняется или возвращается — трогать её нельзя
+        public bool IsMoving(BottleView view)
+        {
+            foreach (var run in runs)
+                if (run.Source == view)
+                    return true;
+            return false;
+        }
+
+        // В бутылку ещё льётся струя: доливать в неё можно, а выливать из неё — после
+        public bool IsReceiving(BottleView view)
+        {
+            foreach (var run in runs)
+                if (run.Target == view && !run.StreamDone)
+                    return true;
+            return false;
+        }
+
+        bool TargetTaken(Run run)
+        {
+            foreach (var other in runs)
+                if (other != run && other.Target == run.Target && other.AtTarget)
+                    return true;
+            return false;
+        }
+
+        public static float DurationFor(int layers) =>
+            LiftSeconds + FlySeconds + TiltSeconds + StreamLeadSeconds + layers * BottleView.LayerStepSeconds + LevelTailSeconds
+            + UntiltSeconds + ReturnSeconds;
+
+        public static float SecondsUntilLevelsMove => LiftSeconds + FlySeconds + TiltSeconds + StreamLeadSeconds;
 
         public Coroutine Play(BottleView source, BottleView target, Bottle sourceAfter, Bottle targetAfter, Action onFinished = null)
         {
@@ -100,7 +141,6 @@ namespace BottleSort.Gameplay
             var target = run.Target;
             var sourceAfter = run.SourceAfter;
             var targetAfter = run.TargetAfter;
-            int layers = Mathf.Max(1, targetAfter.Count - target.LayerCount);
             int color = targetAfter.Count > 0 ? targetAfter[targetAfter.Count - 1] : 0;
 
             var body = source.Body;
@@ -116,12 +156,17 @@ namespace BottleSort.Gameplay
             Vector3 restPos = source.transform.position;
             Vector3 liftedPos = restPos + Vector3.up * (40f * CssToWorld * scale);
 
+            yield return Move(body, startPos, liftedPos, startRot, Quaternion.identity, LiftSeconds, Ease.Out);
+            while (TargetTaken(run))
+                yield return null;
+            run.AtTarget = true;
+
             var pose = PourPose(source, target);
+            yield return Move(body, liftedPos, pose.uprightPosition, Quaternion.identity, Quaternion.identity, FlySeconds, Ease.Glide);
+            yield return Tilt(body, pose.center, pose.pivotOffset, 0f, pose.angle, TiltSeconds, Ease.Tilt);
 
-            yield return Move(body, startPos, liftedPos, startRot, Quaternion.identity, 0.15f, Ease.Out);
-            yield return Move(body, liftedPos, pose.uprightPosition, Quaternion.identity, Quaternion.identity, 0.32f, Ease.Glide);
-            yield return Tilt(body, pose.center, pose.pivotOffset, 0f, pose.angle, 0.22f, Ease.Tilt);
-
+            // Слои считаем здесь, а не на старте: предыдущий налив в эту цель к этому моменту уже их добавил
+            int layers = Mathf.Max(1, targetAfter.Count - target.LayerCount);
             var pourStream = Stream;
             run.Stream = pourStream;
             pourStream.SortingOrder = Mathf.Max(baseOrder, target.SortingOrder) + SortingBoost - 5;
@@ -131,11 +176,11 @@ namespace BottleSort.Gameplay
 
             float pourTime = 0f;
             bool levelsStarted = false;
-            float levelSeconds = layers * BottleView.LayerStepSeconds + 0.04f;
-            while (pourTime < 0.07f + levelSeconds)
+            float levelSeconds = layers * BottleView.LayerStepSeconds + LevelTailSeconds;
+            while (pourTime < StreamLeadSeconds + levelSeconds)
             {
                 pourTime += Time.deltaTime;
-                if (!levelsStarted && pourTime >= 0.07f)
+                if (!levelsStarted && pourTime >= StreamLeadSeconds)
                 {
                     levelsStarted = true;
                     source.AnimateLevelChange(sourceAfter, run.SourceHiddenAfter);
@@ -147,9 +192,10 @@ namespace BottleSort.Gameplay
 
             pourStream.End();
             run.Stream = null;
-            yield return Tilt(body, pose.center, pose.pivotOffset, pose.angle, 0f, 0.2f, Ease.InOut);
-            yield return Wait(0.01f);
-            yield return Move(body, body.position, restPos, Quaternion.identity, Quaternion.identity, 0.34f, Ease.Glide);
+            run.StreamDone = true;
+            yield return Tilt(body, pose.center, pose.pivotOffset, pose.angle, 0f, UntiltSeconds, Ease.InOut);
+            run.AtTarget = false;
+            yield return Move(body, body.position, restPos, Quaternion.identity, Quaternion.identity, ReturnSeconds, Ease.Glide);
 
             Finish(run);
             onFinished?.Invoke();
@@ -222,16 +268,6 @@ namespace BottleSort.Gameplay
                 body.SetPositionAndRotation(center - rotation * pivotOffset, rotation);
                 if (t >= seconds)
                     yield break;
-                yield return null;
-            }
-        }
-
-        static IEnumerator Wait(float seconds)
-        {
-            float t = 0f;
-            while (t < seconds)
-            {
-                t += Time.deltaTime;
                 yield return null;
             }
         }

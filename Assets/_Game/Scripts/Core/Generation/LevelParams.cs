@@ -26,6 +26,7 @@ namespace BottleSort.Core
         public const string Hourglass = "hourglass";
         public const string Pipette = "pipette";
         public const string Combo = "combo";
+        public const string Cloth = "cloth";
 
         // Разновидности «?», у каждой свой первый уровень (§5.1).
         public const string HiddenTwo = "hidden_two";
@@ -55,7 +56,7 @@ namespace BottleSort.Core
         {
             var levels = new Dictionary<string, int>
             {
-                [Hidden] = 5, [Ice] = 13, [Lock] = 18, [Tint] = 33, [Combo] = 41, [ColoredLock] = 61,
+                [Hidden] = 5, [Ice] = 13, [Lock] = 18, [Tint] = 33, [Combo] = 41, [Cloth] = 51, [ColoredLock] = 61,
                 [Pipette] = 81, [FiveLayers] = 201, [MoveLimit] = 301
             };
             if (HourglassInLevels)
@@ -77,12 +78,12 @@ namespace BottleSort.Core
         private static readonly Range[] Ranges =
         {
             R(4, 5, 6, 6, hidden: (1, 1, 0.50)), R(11, 5, 6, 6, hidden: (1, 2, 0.50)),
-            R(21, 6, 6, 7, hidden: (1, 2, 0.50)), R(31, 6, 7, 7, hidden: (1, 2, 0.45)),
-            R(51, 6, 7, 8, hidden: (1, 2, 0.45)), R(76, 7, 7, 8, hidden: (1, 2, 0.45)),
-            R(101, 7, 7, 8, hidden: (1, 2, 0.45)), R(151, 7, 8, 8, hidden: (1, 2, 0.45)),
-            R(201, 7, 8, 9, hidden: (1, 2, 0.45)), R(251, 8, 8, 9, hidden: (2, 2, 0.45)),
-            R(301, 8, 8, 9, hidden: (2, 2, 0.45)), R(351, 8, 9, 9, hidden: (2, 2, 0.45)),
-            R(451, 8, 9, 10, hidden: (2, 2, 0.45)),
+            R(21, 6, 6, 7, hidden: (1, 2, 0.50)), R(31, 6, 7, 8, hidden: (1, 2, 0.55)),
+            R(51, 7, 7, 8, hidden: (1, 2, 0.55)), R(76, 7, 8, 9, hidden: (1, 2, 0.55)),
+            R(101, 7, 8, 9, hidden: (2, 2, 0.55)), R(151, 8, 8, 9, hidden: (2, 2, 0.55)),
+            R(201, 8, 9, 10, hidden: (2, 2, 0.55)), R(251, 8, 9, 10, hidden: (2, 2, 0.55)),
+            R(301, 8, 9, 10, hidden: (2, 2, 0.55)), R(351, 9, 9, 10, hidden: (2, 2, 0.55)),
+            R(451, 9, 10, 10, hidden: (2, 2, 0.55)),
             R(501, 8, 9, 10, (6, 7, 8), 0.25, (2, 2, 0.45)), R(701, 9, 9, 10, (7, 7, 8), 0.30, (2, 2, 0.45)),
             R(1001, 9, 10, 10, (7, 8, 8), 0.35, (2, 3, 0.50)), R(1101, 9, 10, 11, (7, 8, 9), 0.40, (2, 3, 0.50)),
             R(1501, 10, 10, 11, (8, 8, 9), 0.40, (2, 3, 0.50)), R(1801, 10, 11, 12, (8, 9, 10), 0.45, (3, 3, 0.50))
@@ -103,7 +104,7 @@ namespace BottleSort.Core
 
         private static readonly (string feature, double weight)[] MechanicWeights =
         {
-            (Lock, 0.25), (Ice, 0.30), (Tint, 0.25), (ColoredLock, 0.25), (Hourglass, 0.20), (Pipette, 0.20)
+            (Lock, 0.25), (Ice, 0.30), (Tint, 0.25), (ColoredLock, 0.25), (Hourglass, 0.20), (Pipette, 0.20), (Cloth, 0.30)
         };
 
         // BOTTLE_MODELS §4: какие формы бывают в особых уровнях.
@@ -122,10 +123,10 @@ namespace BottleSort.Core
             switch (tier)
             {
                 // Не середины диапазонов, а ближе к M: так пила остаётся, а скачки между соседними уровнями меньше.
-                case LevelTier.Easy: return 0.28;
-                case LevelTier.Hard: return 0.72;
-                case LevelTier.Boss: return 0.93;
-                default: return 0.50;
+                case LevelTier.Easy: return 0.35;
+                case LevelTier.Hard: return 0.8;
+                case LevelTier.Boss: return 0.95;
+                default: return 0.6;
             }
         }
 
@@ -274,6 +275,9 @@ namespace BottleSort.Core
                     break;
                 case Pipette:
                     spec.Pipettes = 1;
+                    break;
+                case Cloth:
+                    spec.Cloths.Add(new ClothFeature { Bottles = 1 });
                     break;
             }
             return true;
@@ -518,7 +522,8 @@ namespace BottleSort.Core
                     spec.Locks.Add(new LockFeature { Placement = FeaturePlacement.Full, Colored = true });
                     break;
                 case Ice:
-                    spec.Ice.Add(new IceFeature { Placement = FeaturePlacement.Full, Turns = 3 + rng.NextInt(2) });
+                    spec.Ice.Add(new IceFeature { Placement = FeaturePlacement.Full,
+                        Turns = spec.Number < 100 ? 3 + rng.NextInt(2) : 4 + rng.NextInt(3) });
                     // С L801 — иногда два льда с разными счётчиками.
                     if (spec.Number >= 801 && rng.Chance(0.5))
                         spec.Ice.Add(new IceFeature { Placement = FeaturePlacement.Full, Turns = 5 });
@@ -532,6 +537,13 @@ namespace BottleSort.Core
                 case Pipette:
                     spec.Pipettes = 1;
                     break;
+                case Cloth:
+                    // Чем дальше, тем больше бутылок надо собрать, чтобы ткань слетела; с L301 бывает две ткани
+                    int needed = spec.Number < 120 ? 1 : spec.Number < 400 ? 1 + rng.NextInt(2) : 1 + rng.NextInt(3);
+                    spec.Cloths.Add(new ClothFeature { Bottles = needed });
+                    if (spec.Number >= 301 && spec.Colors >= 8 && rng.Chance(0.35))
+                        spec.Cloths.Add(new ClothFeature { Bottles = Math.Min(3, needed + 1) });
+                    break;
             }
         }
 
@@ -540,7 +552,8 @@ namespace BottleSort.Core
         private static void AddHidden(LevelSpec spec, Range range, Rng rng)
         {
             int level = spec.Number;
-            var styles = new List<string> { Hidden, Hidden };
+            // Обычный «?» — один из вариантов, туман и лесенка выпадают так же часто: они заметно труднее
+            var styles = new List<string> { Hidden };
             foreach (var pair in HiddenStyleDebut)
                 if (level > pair.Value)
                     styles.Add(pair.Key);
@@ -586,9 +599,10 @@ namespace BottleSort.Core
         private static int FiveLayerColors(Range range, LevelTier tier) =>
             range.From >= 501 ? ColorsFor(range, tier, true) : ColorsFor(range, tier, false) - 1;
 
-        // Доля обычных уровней без фишек и «?»: классика остаётся, но уже не большинство.
-        private static double CleanShare(int level) => level <= 1000 ? 0.35 : 0.30;
-        private static double ComboShare(int level) => level <= 300 ? 0.20 : level <= 1100 ? 0.25 : 0.30;
+        // Доля обычных уровней без фишек и «?». Игроки жаловались, что к 80-му уровню сложности не чувствуется:
+        // после обучения чистая классика — редкость, а две фишки сразу — почти каждый второй уровень.
+        private static double CleanShare(int level) => level <= 30 ? 0.35 : level <= 80 ? 0.2 : 0.1;
+        private static double ComboShare(int level) => level < 61 ? 0.25 : level <= 300 ? 0.45 : level <= 1100 ? 0.5 : 0.55;
         private static int MaxNormalFeatures(int level) => level < IntroLevel[Combo] ? 1 : 2;
 
         // §3.2: сколько фишек (включая «?») может быть в одном уровне.
@@ -669,6 +683,7 @@ namespace BottleSort.Core
             if (spec.HasMoveLimit) features.Add(MoveLimit);
             if (spec.HourglassFlips > 0) features.Add(Hourglass);
             if (spec.Pipettes > 0) features.Add(Pipette);
+            if (spec.Cloths.Count > 0) features.Add(Cloth);
             return features;
         }
     }

@@ -22,6 +22,12 @@ namespace BottleSort.Core
         public bool Colored;
     }
 
+    // Ткань на полной бутылке: слетает, когда собрано Bottles бутылок (1–3)
+    public sealed class ClothFeature
+    {
+        public int Bottles = 1;
+    }
+
     public sealed class TintFeature
     {
         // На пустой — случайный цвет; на полной — цвет её нижнего слоя.
@@ -59,6 +65,7 @@ namespace BottleSort.Core
         public List<IceFeature> Ice = new List<IceFeature>();
         public List<LockFeature> Locks = new List<LockFeature>();
         public List<TintFeature> Tints = new List<TintFeature>();
+        public List<ClothFeature> Cloths = new List<ClothFeature>();
         public int Pipettes;
         public int HourglassFlips;
 

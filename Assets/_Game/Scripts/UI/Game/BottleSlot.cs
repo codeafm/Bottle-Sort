@@ -60,7 +60,6 @@ namespace BottleSort.UI
             }
         }
 
-        // keyframes shake из макета: -7, 7, -5, 4 px за 0.42 с.
         public void Shake()
         {
             if (View.MovesItself)
@@ -69,14 +68,13 @@ namespace BottleSort.UI
                 return;
             }
             float baseY = _lifted ? LiftHeight : 0f;
-            Tweens.Run(visual, "move", 0.42f, t =>
+            Tweens.Run(visual, "move", 0.3f, t =>
             {
                 float x;
-                if (t < 0.2f) x = Mathf.Lerp(0f, -7f, t / 0.2f);
-                else if (t < 0.4f) x = Mathf.Lerp(-7f, 7f, (t - 0.2f) / 0.2f);
-                else if (t < 0.6f) x = Mathf.Lerp(7f, -5f, (t - 0.4f) / 0.2f);
-                else if (t < 0.8f) x = Mathf.Lerp(-5f, 4f, (t - 0.6f) / 0.2f);
-                else x = Mathf.Lerp(4f, 0f, (t - 0.8f) / 0.2f);
+                if (t < 0.25f) x = Mathf.Lerp(0f, -3.5f, t / 0.25f);
+                else if (t < 0.5f) x = Mathf.Lerp(-3.5f, 2.5f, (t - 0.25f) / 0.25f);
+                else if (t < 0.75f) x = Mathf.Lerp(2.5f, -1f, (t - 0.5f) / 0.25f);
+                else x = Mathf.Lerp(-1f, 0f, (t - 0.75f) / 0.25f);
                 visual.anchoredPosition = new Vector2(x, baseY);
             }, Ease.Linear);
         }

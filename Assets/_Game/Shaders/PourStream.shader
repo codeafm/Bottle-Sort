@@ -49,8 +49,8 @@ Shader "BottleSort/PourStream"
                 if (v > _Grow || v < _Cut)
                     return 0;
 
-                // От полной ширины у горлышка до половины у поверхности, как clip-path в макете
-                float halfW = _Width * 0.5 * lerp(1.0, 0.52, v);
+                // У поверхности струя чуть уже, чем у горлышка
+                float halfW = _Width * 0.5 * lerp(1.0, 0.72, v);
                 float x = i.uv.x - 0.5;
                 float edge = abs(x) - halfW;
                 float aa = max(fwidth(i.uv.x), 1e-4);
@@ -66,7 +66,7 @@ Shader "BottleSort/PourStream"
 
                 float phase = frac((v * _Length - _Time.y * _FlowSpeed) / _FlowPeriod);
                 float shine = phase < 0.21 ? phase / 0.21 : saturate(1.0 - (phase - 0.21) / 0.29);
-                tone = lerp(tone, 1.0, 0.45 * shine);
+                tone = lerp(tone, 1.0, 0.2 * shine);
 
                 // Мягкое свечение вокруг струи цветом жидкости
                 float glowFalloff = saturate(1.0 - max(edge, 0.0) / max(0.5 - halfW, 1e-3));

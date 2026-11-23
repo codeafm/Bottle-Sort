@@ -31,7 +31,7 @@ namespace BottleSort.Core
     public static class LevelGenerator
     {
         // Любое изменение, влияющее на раскладки, — новая версия. Иначе у игроков поменяются уже выпущенные уровни.
-        public const int CurrentGenVersion = 3;
+        public const int CurrentGenVersion = 4;
 
         public const string ClassicShape = Bottle.DefaultShape;
         public const string FlaskShape = "roundflask";
@@ -175,7 +175,7 @@ namespace BottleSort.Core
             if (spec.RescueRecipeColors < 0 || spec.RescueRecipeColors > Math.Min(2, spec.Colors))
                 throw new ArgumentException("Rescue recipe takes one or two colors");
 
-            int onFull = spec.Pipettes + (spec.HourglassFlips > 0 ? 1 : 0);
+            int onFull = spec.Pipettes + (spec.HourglassFlips > 0 ? 1 : 0) + spec.Cloths.Count;
             int onEmpty = 0;
             foreach (var ice in spec.Ice)
                 if (ice.Placement == FeaturePlacement.Full) onFull++; else onEmpty++;
@@ -200,6 +200,7 @@ namespace BottleSort.Core
             public byte[] Recipe;
             public int Frozen;
             public bool Locked;
+            public int Cloth;
             public int Flips;
             public int Hidden;
             public bool HasFeature;
@@ -246,6 +247,7 @@ namespace BottleSort.Core
                     bottle.Push(layer);
                 bottle.FrozenTurns = slot.Frozen;
                 bottle.IsLocked = slot.Locked;
+                bottle.ClothLeft = slot.Cloth;
                 bottle.FlipsLeft = slot.Flips;
                 bottle.HiddenCount = slot.Hidden;
                 bottles.Add(bottle);
@@ -307,6 +309,9 @@ namespace BottleSort.Core
                 if (lockFeature.Colored)
                     slot.LockColor = PickLockColor(slot, colors, rng);
             }
+
+            foreach (var cloth in spec.Cloths)
+                TakeSlot(slots, FeaturePlacement.Full, rng).Cloth = cloth.Bottles;
 
             foreach (var tint in spec.Tints)
             {

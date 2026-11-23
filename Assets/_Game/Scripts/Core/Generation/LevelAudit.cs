@@ -35,7 +35,7 @@ namespace BottleSort.Core
             {
                 try
                 {
-                    levels[level - from] = BuildOne(level);
+                    levels[level - from] = BuildWithRetries(level);
                 }
                 catch (Exception e)
                 {
@@ -65,6 +65,22 @@ namespace BottleSort.Core
                 {
                     level = BuildOne(level.Spec.Number, level.Retry + 1);
                     levels[i] = level;
+                }
+            }
+        }
+
+        // Плотные фишки (две ткани, лёд, замок при 10 цветах) иногда не дают ни одной решаемой раскладки
+        // среди кандидатов: тогда та же спецификация с другим seed, номер попытки уходит в базу.
+        public static GeneratedLevel BuildWithRetries(int level)
+        {
+            for (int retry = 0; ; retry++)
+            {
+                try
+                {
+                    return BuildOne(level, retry);
+                }
+                catch (InvalidOperationException) when (retry < MaxRetries)
+                {
                 }
             }
         }
@@ -267,6 +283,7 @@ namespace BottleSort.Core
                 if (bottle.FlipsLeft > 0) features.Add(LevelParams.Hourglass);
             }
             if (state.Bottles.Any(b => b.FrozenTurns > 0)) features.Add(LevelParams.Ice);
+            if (state.Bottles.Any(b => b.ClothLeft > 0)) features.Add(LevelParams.Cloth);
             if (state.Unit == 5) features.Add(LevelParams.FiveLayers);
             if (level.MoveLimit > 0) features.Add(LevelParams.MoveLimit);
             return features.Distinct().ToList();

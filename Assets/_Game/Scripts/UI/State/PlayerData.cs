@@ -50,6 +50,10 @@ namespace BottleSort.UI
         public List<int> chapterChests = new List<int>();
         public bool noAds;
 
+        // Про какие фишки уже показана карточка «Новое!»; версия — чтобы старым игрокам отметить знакомые один раз
+        public List<string> seenFeatures = new List<string>();
+        public int featureCardsVersion;
+
         [NonSerialized] SaveService _storage;
 
         static PlayerData _current;

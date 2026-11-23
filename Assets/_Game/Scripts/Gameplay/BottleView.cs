@@ -20,8 +20,8 @@ namespace BottleSort.Gameplay
     public sealed class BottleView : MonoBehaviour
     {
         public const int MaxLayers = 10;
-        public const float LayerStepSeconds = 0.32f;
-        const float LayerEaseSeconds = 0.28f;
+        public const float LayerStepSeconds = 0.18f;
+        const float LayerEaseSeconds = 0.16f;
         const float SelectedLift = 0.63f;
 
         static readonly Color SelectedGlow = new Color(53 / 255f, 244 / 255f, 1f, 1f);
@@ -41,6 +41,13 @@ namespace BottleSort.Gameplay
         static readonly int TintId = Shader.PropertyToID("_Tint");
         static readonly int IceId = Shader.PropertyToID("_Ice");
         static readonly int IceTurnsId = Shader.PropertyToID("_IceTurns");
+        static readonly int ClothPullId = Shader.PropertyToID("_Pull");
+        static readonly int ClothCountId = Shader.PropertyToID("_Count");
+        static readonly int ClothShapeId = Shader.PropertyToID("_Shape");
+        static readonly int ClothBadgeId = Shader.PropertyToID("_Badge");
+        // Квад накидки выше бутылки: её сдёргивают вверх, и она улетает далеко за горлышко
+        static readonly Rect ClothArea = new Rect(-40f, -320f, 180f, 580f);
+        const float ClothPullSeconds = 0.95f;
         static readonly int AlphaId = Shader.PropertyToID("_Alpha");
         static readonly int AreaId = Shader.PropertyToID("_Area");
         static readonly int ToneXId = Shader.PropertyToID("_ToneX");
@@ -67,6 +74,7 @@ namespace BottleSort.Gameplay
         [SerializeField] List<int> colors = new List<int>();
         [SerializeField] int hidden;
         [SerializeField] int frozen;
+        [SerializeField] int cloth;
         [SerializeField] bool locked;
         [SerializeField] int lockColor = Palette.AnyColor;
         [SerializeField] int tint = Palette.AnyColor;
@@ -94,6 +102,11 @@ namespace BottleSort.Gameplay
 
         float hiddenShown;
         float iceShown;
+        // 0 — накидка на бутылке, 1 — её уже сдёрнули
+        float clothPull = 1f;
+        int clothCountShown = 1;
+        MeshRenderer clothRenderer;
+        Material clothMaterial;
         float lockShown;
         Color glowShown;
         float lift;
@@ -223,6 +236,8 @@ namespace BottleSort.Gameplay
                 gemRenderer.sortingOrder = value + 2;
                 if (frontRenderer != null)
                     frontRenderer.sortingOrder = value + 6;
+                if (clothRenderer != null)
+                    clothRenderer.sortingOrder = value + 5;
                 if (rescue != null)
                     rescue.SortingOrder = value;
             }
@@ -259,6 +274,7 @@ namespace BottleSort.Gameplay
         void OnDestroy()
         {
             Discard(material);
+            Discard(clothMaterial);
             Discard(frontSprite);
         }
 
@@ -368,6 +384,35 @@ namespace BottleSort.Gameplay
             ApplyLook();
         }
 
+        // 0 — ткани нет. Когда счётчик доходит до нуля, ткань съезжает вверх и исчезает.
+        public void SetCloth(int bottlesLeft)
+        {
+            bool wasCovered = cloth > 0;
+            cloth = Mathf.Max(0, bottlesLeft);
+            if (cloth > 0)
+            {
+                clothPull = 0f;
+                clothCountShown = cloth;
+            }
+            else if (wasCovered && Application.isPlaying && body != null)
+            {
+                clothPull = 0.001f;
+                BottleBurst.Play(this, new Color(0.96f, 0.75f, 0.32f));
+            }
+            else if (!wasCovered || !Application.isPlaying)
+                clothPull = 1f;
+            ApplyLook();
+        }
+
+        // Кадр из середины «сдёргивания» для превью и скриншотов
+        public void PoseClothForPreview(int bottlesLeft, float pull)
+        {
+            cloth = 0;
+            clothCountShown = Mathf.Max(1, bottlesLeft);
+            clothPull = Mathf.Clamp01(pull);
+            ApplyLook();
+        }
+
         public void SetLocked(bool isLocked, int color = Palette.AnyColor)
         {
             locked = isLocked;
@@ -412,11 +457,12 @@ namespace BottleSort.Gameplay
                     recipe.Add(color);
             SetLayers(layerColors, bottle.Capacity, bottle.HiddenCount);
             SetFrozen(bottle.FrozenTurns);
+            SetCloth(bottle.ClothLeft);
             SetLocked(bottle.IsLocked, bottle.LockColor);
             SetTint(bottle.AcceptColor);
         }
 
-        // Тряска при ошибочном ходе, 0.42 с
+        // Короткое покачивание при ошибочном ходе. Резкая тряска из макета выглядела как дрожание.
         public void Shake()
         {
             shakeTime = Application.isPlaying ? 0f : -1f;
@@ -462,6 +508,8 @@ namespace BottleSort.Gameplay
                 hiddenShown = Mathf.MoveTowards(hiddenShown, hidden, dt / 0.3f);
 
             iceShown = Mathf.MoveTowards(iceShown, frozen > 0 ? 1f : 0f, dt / 0.35f);
+            if (cloth == 0 && clothPull < 1f)
+                clothPull = Mathf.MoveTowards(clothPull, 1f, dt / ClothPullSeconds);
             lockShown = Mathf.MoveTowards(lockShown, locked ? 1f : 0f, dt / 0.3f);
             glowShown = Color.Lerp(glowShown, TargetGlow, 1f - Mathf.Exp(-dt * 18f));
 
@@ -477,7 +525,7 @@ namespace BottleSort.Gameplay
             if (shakeTime >= 0f)
             {
                 shakeTime += dt;
-                if (shakeTime >= 0.42f)
+                if (shakeTime >= ShakeSeconds)
                     shakeTime = -1f;
             }
 
@@ -546,6 +594,7 @@ namespace BottleSort.Gameplay
             hidden = Mathf.Clamp(hidden, 0, colors.Count);
             hiddenShown = hidden;
             iceShown = frozen > 0 ? 1f : 0f;
+            clothPull = cloth > 0 ? 0f : 1f;
             lockShown = locked ? 1f : 0f;
             glowShown = TargetGlow;
             lift = TargetLift;
@@ -565,15 +614,17 @@ namespace BottleSort.Gameplay
                 return;
             float shake = 0f;
             if (shakeTime >= 0f)
-                shake = ShakeOffset(shakeTime / 0.42f);
+                shake = ShakeOffset(shakeTime / ShakeSeconds);
             body.localPosition = new Vector3(shake, lift, 0f);
             body.localRotation = Quaternion.identity;
         }
 
-        // Ключевые кадры shake из макета: 0, -7, 7, -5, 4, 0 px при ширине бутылки 70
+        const float ShakeSeconds = 0.3f;
+
+        // 0, -3.5, 2.5, -1, 0 px при ширине бутылки 70
         static float ShakeOffset(float t)
         {
-            float[] keys = { 0f, -0.2f, 0.2f, -0.143f, 0.114f, 0f };
+            float[] keys = { 0f, -0.1f, 0.07f, -0.03f, 0f };
             float scaled = Mathf.Clamp01(t) * (keys.Length - 1);
             int i = Mathf.Min(Mathf.FloorToInt(scaled), keys.Length - 2);
             float local = scaled - i;
@@ -720,6 +771,7 @@ namespace BottleSort.Gameplay
             material.SetColor(GlowId, glowShown);
             material.SetFloat(IceId, iceShown);
             material.SetFloat(IceTurnsId, Mathf.Max(frozen, 1));
+            ApplyCloth();
             material.SetFloat(AlphaId, alpha);
 
             if (tint >= 0)
@@ -777,6 +829,45 @@ namespace BottleSort.Gameplay
                 return;
             for (int i = 0; i < source.Count && i < MaxLayers; i++)
                 target.Add(source[i]);
+        }
+
+        // Накидка — отдельный квад над бутылкой со своим шейдером, создаётся, только когда понадобилась
+        void ApplyCloth()
+        {
+            bool visible = clothPull < 0.999f && shapeArt != null && !shapeArt.isFigure;
+            if (!visible)
+            {
+                if (clothRenderer != null)
+                    clothRenderer.enabled = false;
+                return;
+            }
+            if (clothRenderer == null)
+            {
+                if (art.clothShader == null)
+                    return;
+                var go = new GameObject("Cloth") { hideFlags = Application.isPlaying ? HideFlags.None : HideFlags.DontSave };
+                go.transform.SetParent(body, false);
+                go.AddComponent<MeshFilter>().sharedMesh = QuadFor(ClothArea);
+                clothRenderer = go.AddComponent<MeshRenderer>();
+                clothRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                clothRenderer.receiveShadows = false;
+                clothMaterial = new Material(art.clothShader) { name = "Cloth (instance)", hideFlags = HideFlags.DontSave };
+                clothMaterial.SetTexture(GlyphTexId, art.glyphs);
+                clothMaterial.SetVector(AreaId, new Vector4(ClothArea.x, ClothArea.y, ClothArea.width, ClothArea.height));
+                clothRenderer.sharedMaterial = clothMaterial;
+                SortingOrder = sortingOrder;
+            }
+
+            var outline = shapeArt.outline;
+            // Шатёр должен накрыть и крышку, и горлышко: до плеч не дальше 60 единиц от кисточки
+            float tip = outline.yMin - 12f;
+            float shoulder = Mathf.Clamp(shapeArt.liquidTop, tip + 30f, tip + 60f);
+            clothMaterial.SetVector(ClothShapeId, new Vector4(tip, shoulder, outline.yMax - 3f, outline.width * 0.5f + 5f));
+            clothMaterial.SetFloat(ClothBadgeId, (shapeArt.liquidTop + shapeArt.liquidBottom) * 0.5f);
+            clothMaterial.SetFloat(ClothCountId, clothCountShown);
+            clothMaterial.SetFloat(ClothPullId, clothPull);
+            clothMaterial.SetFloat(AlphaId, alpha);
+            clothRenderer.enabled = true;
         }
 
         // Квад на всю площадь текстур формы: у бутылок она одна, у фигурок шире

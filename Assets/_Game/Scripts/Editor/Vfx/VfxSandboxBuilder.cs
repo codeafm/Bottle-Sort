@@ -152,6 +152,21 @@ namespace BottleSort.Editor.Vfx
             background.SetTheme(BackgroundTheme.Navy, true);
             Capture(cam, 1080, 1920, ScreensDir + "/sandbox_vfx.png");
 
+            // Накидка на бутылках разных форм со счётчиками 1–3, в первом ряду — как её сдёргивают
+            var covered = new List<BottleView>();
+            foreach (var (prefix, pull) in new[] { ("Bottle 1.1", 0f), ("Bottle 1.3", 0.08f), ("Bottle 1.4", 0.35f),
+                         ("Bottle 1.5", 0.6f), ("Bottle 2.1", 0f), ("Bottle 2.2", 0f), ("Bottle 3.2", 0f) })
+            {
+                var view = views.Find(v => v.name.StartsWith(prefix));
+                if (view == null)
+                    continue;
+                view.PoseClothForPreview(covered.Count % 3 + 1, pull);
+                covered.Add(view);
+            }
+            Capture(cam, 1080, 1920, ScreensDir + "/sandbox_cloth.png");
+            foreach (var view in covered)
+                view.SetCloth(0);
+
             // Кадр переливания: классическая из первого ряда льёт синий в стакан второго
             var source = views.Find(v => v.name.StartsWith("Bottle 1.2"));
             var target = views.Find(v => v.name.StartsWith("Bottle 2.4"));

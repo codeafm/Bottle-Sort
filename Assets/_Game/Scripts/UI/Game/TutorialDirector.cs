@@ -70,6 +70,15 @@ namespace BottleSort.UI
 
         public void SetHandScale(float scale) => hand.SetScale(scale);
 
+        // Рука над бутылкой с новой фишкой, пока открыта карточка «Новое!»
+        public void PointAt(RectTransform target) => hand.Point(target, false);
+
+        public void HidePointer()
+        {
+            if (_guide == null)
+                hand.Hide();
+        }
+
         // На первом уровне взять можно только бутылку, на которую показывает рука.
         public bool CanSelect(int index)
         {

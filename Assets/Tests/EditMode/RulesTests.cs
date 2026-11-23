@@ -173,6 +173,25 @@ namespace BottleSort.Tests
         }
 
         [Test]
+        public void Cloth_FallsAfterEnoughSortedBottles()
+        {
+            var state = Layout("RRR BBB BGBG R B -");
+            state[2].ClothLeft = 2;
+
+            Assert.AreEqual(MoveError.SourceCovered, state.CheckSelection(2));
+            Assert.AreEqual(MoveError.TargetCovered, state.Check(Move.Pour(4, 2)));
+
+            var first = state.Apply(Move.Pour(3, 0));
+            Assert.IsFalse(first.UncoveredAny);
+            Assert.AreEqual(1, state[2].ClothLeft);
+
+            var second = state.Apply(Move.Pour(4, 1));
+            Assert.IsTrue(second.UncoveredAny);
+            Assert.IsFalse(state[2].IsCovered);
+            Assert.AreEqual(MoveError.None, state.CheckSelection(2));
+        }
+
+        [Test]
         public void ColoredLock_WaitsForItsOwnColor()
         {
             var red = new Bottle(4);

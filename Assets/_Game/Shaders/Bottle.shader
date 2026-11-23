@@ -105,19 +105,40 @@ Shader "BottleSort/Bottle"
                 return c;
             }
 
-            // Горизонтальный градиент слоя из макета: тёмный край слева, мягкий блик, плоская середина, край справа темнее
-            half3 Tone(half3 c, float x, float y)
+            float2 ToneSpan(float y)
             {
                 float2 span = _ToneX.xy;
                 if (_ToneNeck.w > _ToneNeck.z)
                     span = lerp(_ToneNeck.xy, _ToneX.xy, saturate((y - _ToneNeck.z) / (_ToneNeck.w - _ToneNeck.z)));
-                float t = saturate((x - span.x) / (span.y - span.x));
-                half3 highlight = lerp(c, 1.0, 0.28);
-                if (t < 0.12) return lerp(c * 0.79, c, t / 0.12);
-                if (t < 0.26) return lerp(c, highlight, (t - 0.12) / 0.14);
-                if (t < 0.42) return lerp(highlight, c, (t - 0.26) / 0.16);
-                if (t < 0.8) return c;
-                return lerp(c, c * 0.62, (t - 0.8) / 0.2);
+                return span;
+            }
+
+            // -1 у левой стенки, 1 у правой
+            float Across(float x, float y)
+            {
+                float2 span = ToneSpan(y);
+                return saturate((x - span.x) / (span.y - span.x)) * 2.0 - 1.0;
+            }
+
+            // Жидкость как цилиндр: края уходят в тень, свет слева, узкий блик и отражённый свет у правой стенки
+            half3 Tone(half3 c, float x, float y)
+            {
+                float nx = Across(x, y);
+                float nz = sqrt(saturate(1.0 - nx * nx));
+                half3 col = c * (0.6 + 0.4 * nz) * (1.0 - 0.06 * nx);
+                float sheen = exp(-pow((nx + 0.3) / 0.38, 2.0));
+                float spec = exp(-pow((nx + 0.52) / 0.1, 2.0));
+                col = lerp(col, 1.0, 0.1 * sheen + 0.42 * spec);
+                float bounce = smoothstep(0.62, 0.88, nx) * (1.0 - smoothstep(0.9, 1.0, nx));
+                return lerp(col, lerp(c, 1.0, 0.25), 0.3 * bounce);
+            }
+
+            // Насколько уходит вниз передний край круглой поверхности в этой точке: вид чуть сверху
+            float EllipseDrop(float x, float y)
+            {
+                float2 span = ToneSpan(y);
+                float nx = Across(x, y);
+                return 0.2 * 0.5 * (span.y - span.x) * sqrt(saturate(1.0 - nx * nx));
             }
 
             half3 HiddenTone(float x)
@@ -222,37 +243,49 @@ Shader "BottleSort/Bottle"
                     col = half4(LayerColor(k) * ghostA, ghostA) + col * (1.0 - ghostA);
                 }
 
-                if (mask.r > 0.002 && level > 0.01 && d > -1.0 && d < level + 1.0)
+                if (mask.r > 0.002 && level > 0.01 && d > -12.0 && d < level + 12.0)
                 {
-                    float k = LayerOf(d);
-                    half3 liquid = LayerShaded(k, d, u.x, level);
+                    // Границы слоёв — эллипсы: передний край ниже на drop, задний выше
+                    float drop = EllipseDrop(u.x, u.y);
+                    float dl = d + drop;
+                    float k = min(LayerOf(dl), max(ceil(_Fill) - 1.0, 0.0));
+                    half3 liquid = LayerShaded(k, dl, u.x, level);
 
                     // Сглаживаем границу соседних слоёв, иначе при наклоне она идёт лесенкой
-                    float below = d - EdgeAt(k);
-                    float above = EdgeAt(k + 1.0) - d;
+                    float below = dl - EdgeAt(k);
+                    float above = EdgeAt(k + 1.0) - dl;
                     if (above < fw && k + 1.0 < _Fill)
-                        liquid = lerp(liquid, LayerShaded(k + 1.0, d, u.x, level), saturate(0.5 - above / fw));
+                        liquid = lerp(liquid, LayerShaded(k + 1.0, dl, u.x, level), saturate(0.5 - above / fw));
                     else if (below < fw && k > 0.0)
-                        liquid = lerp(liquid, LayerShaded(k - 1.0, d, u.x, level), saturate(0.5 - below / fw));
+                        liquid = lerp(liquid, LayerShaded(k - 1.0, dl, u.x, level), saturate(0.5 - below / fw));
+
+                    // Тонкая тёмная линия по переднему краю границы слоёв
+                    float seam = EdgeAt(k);
+                    if (k > 0.0)
+                        liquid *= 1.0 - 0.12 * saturate((1.0 - abs(dl - seam)) / fw + 0.5) * step(seam + 0.5, level);
 
                     float depth = saturate((level - d) / level);
-                    liquid = lerp(liquid, 1.0, 0.08 * saturate(1.0 - depth / 0.3));
-                    liquid = lerp(liquid, half3(0.0, 0.0, 0.08), 0.04 * saturate((depth - 0.3) / 0.7));
-
-                    float2 glowR = float2(30.0 * toneWidth, max(level * 0.42, 0.5));
-                    float glow = saturate(1.0 - length((u - float2(50.0, _LiquidBottom - level * 0.5)) / glowR));
-                    liquid = lerp(liquid, 1.0, 0.1 * glow);
+                    liquid = lerp(liquid, half3(0.0, 0.0, 0.08), 0.05 * saturate((depth - 0.3) / 0.7));
 
                     float caustic = saturate((1.0 - length((u - float2(50.0, _LiquidBottom - 7.0)) / float2(22.0 * toneWidth, 3.0))) * 3.0);
                     liquid = lerp(liquid, 1.0, 0.1 * caustic * step(10.0, level));
 
-                    float body = mask.r * saturate((level - d) / fw + 0.5) * saturate((d + 0.8) / fw + 0.5);
-                    col = half4(liquid * body, body) + col * (1.0 - body);
+                    // Верх налитой жидкости — светлый эллипс цвета верхнего слоя
+                    float topK = ceil(_Fill) - 1.0;
+                    half3 topColor = topK < _Hidden ? HiddenTone(u.x) : LayerColor(topK);
+                    float nx = Across(u.x, u.y);
+                    float capT = saturate((dl - level) / max(2.0 * drop, 1e-3));
+                    half3 cap = lerp(topColor * 1.04, 1.0, 0.2 + 0.08 * capT);
+                    cap = lerp(cap, 1.0, 0.3 * exp(-pow((nx + 0.4) / 0.22, 2.0)) * (1.0 - capT));
+                    float capA = saturate((dl - level) / fw + 0.5);
+                    liquid = lerp(liquid, cap, capA);
+                    float lip = saturate((0.8 - abs(dl - level)) / fw + 0.5);
+                    liquid = lerp(liquid, lerp(topColor, 1.0, 0.6), 0.55 * lip);
+                    float backRim = saturate((0.8 - abs(d - drop - level)) / fw + 0.5);
+                    liquid = lerp(liquid, lerp(topColor, 1.0, 0.45), 0.35 * backRim);
 
-                    // Ровная поверхность: светлая линия цвета верхнего слоя, без волн
-                    half3 surface = lerp(LayerColor(ceil(_Fill) - 1.0), 1.0, 0.5);
-                    float surfaceLine = mask.r * 0.6 * saturate((0.7 - abs(d - level)) / fw + 0.5);
-                    col = half4(surface * surfaceLine, surfaceLine) + col * (1.0 - surfaceLine);
+                    float body = mask.r * saturate((level + drop - d) / fw + 0.5) * saturate((d + drop + 0.8) / fw + 0.5);
+                    col = half4(liquid * body, body) + col * (1.0 - body);
                 }
 
                 col = front * _FrontAlpha + col * (1.0 - front.a * _FrontAlpha);

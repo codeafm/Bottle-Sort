@@ -19,6 +19,7 @@ namespace BottleSort.UI
         [SerializeField] BoosterButton[] boosters;
         [SerializeField] TutorialDirector tutorial;
         [SerializeField] Toast toast;
+        [SerializeField] FeatureCard featureCard;
 
         int _level = 1;
         int _loadVersion;
@@ -50,7 +51,8 @@ namespace BottleSort.UI
 
         PourAnimator _pour;
         readonly List<ActivePour> _active = new List<ActivePour>();
-        readonly HashSet<int> _pouring = new HashSet<int>();
+        // Сколько переливаний сейчас идёт с участием бутылки: в одну цель можно лить из нескольких подряд
+        readonly Dictionary<int, int> _pouring = new Dictionary<int, int>();
 
         public override ScreenId Id => ScreenId.Game;
         public override Theme? BackdropTheme => LevelPlan.PlayerTheme ?? LevelPlan.ThemeOf(_level);
@@ -101,6 +103,8 @@ namespace BottleSort.UI
             SkipPours();
             tutorial.Stop();
             toast.HideNow();
+            if (featureCard != null)
+                featureCard.HideNow();
         }
 
         public override bool OnBack()
@@ -161,6 +165,33 @@ namespace BottleSort.UI
             else
                 tutorial.Stop();
             OnAttemptStarted(newLevel: true);
+            ShowFeatureCard(generated);
+        }
+
+        // Первая встреча с фишкой: карточка с правилом, бутылка с ней подсвечена, рука показывает на неё
+        void ShowFeatureCard(GeneratedLevel generated)
+        {
+            if (featureCard == null || _guide != null)
+                return;
+            var data = PlayerData.Current;
+            FeatureCard.MarkKnownFeatures(data);
+            if (!FeatureCard.TryPickNew(generated, data, out string feature, out int bottle))
+                return;
+            data.seenFeatures.Add(feature);
+            data.Save();
+
+            var slot = field.SlotAt(bottle);
+            if (slot != null)
+            {
+                slot.View.SetGlow(BottleGlow.Hint);
+                tutorial.PointAt(slot.HandAnchor != null ? slot.HandAnchor : slot.Rect);
+            }
+            featureCard.Show(feature, () =>
+            {
+                tutorial.HidePointer();
+                if (slot != null && _selected != bottle)
+                    slot.View.SetGlow(BottleGlow.None);
+            });
         }
 
         string DefaultInfo()
@@ -225,7 +256,7 @@ namespace BottleSort.UI
 
         void OnBottleTapped(int index)
         {
-            if (IsBusy || _pouring.Contains(index))
+            if (IsBusy || !CanTouch(index) || (featureCard != null && featureCard.IsOpen))
                 return;
             tutorial.OnTap();
             var state = _session.State;
@@ -268,7 +299,7 @@ namespace BottleSort.UI
                 field.SlotAt(index).Shake();
                 GameEvents.RaiseInvalidMove(error);
                 Deselect();
-                if (_guide == null && (error == MoveError.TargetLocked || error == MoveError.TargetFrozen))
+                if (_guide == null && (error == MoveError.TargetLocked || error == MoveError.TargetFrozen || error == MoveError.TargetCovered))
                     ShowBlockedToast(index, error);
                 else if (_guide == null && error == MoveError.TargetRejectsColor && state[index].Recipe != null)
                     ShowFigureNeeds(state[index]);
@@ -278,6 +309,27 @@ namespace BottleSort.UI
 
             Deselect();
             AfterMove(move, outcome, CompareBottles(before));
+        }
+
+        // Летящую бутылку не трогаем. В ту, куда льётся струя, доливать можно сразу, а выбрать её — когда струя кончится.
+        bool CanTouch(int index)
+        {
+            if (!_pouring.ContainsKey(index))
+                return true;
+            var view = WorldViewAt(index);
+            if (view == null || _pour.IsMoving(view))
+                return false;
+            return _selected >= 0 || !_pour.IsReceiving(view);
+        }
+
+        void MarkPouring(int index, int delta)
+        {
+            _pouring.TryGetValue(index, out int count);
+            count += delta;
+            if (count > 0)
+                _pouring[index] = count;
+            else
+                _pouring.Remove(index);
         }
 
         MoveChanges CompareBottles(LevelState before)
@@ -327,8 +379,8 @@ namespace BottleSort.UI
 
             var pour = new ActivePour { Move = move, Outcome = outcome, Changes = changes, Source = source, Target = target };
             _active.Add(pour);
-            _pouring.Add(move.From);
-            _pouring.Add(move.To);
+            MarkPouring(move.From, 1);
+            MarkPouring(move.To, 1);
             var state = _session.State;
             _pour.Play(source, target, state[move.From], state[move.To], () => OnPourFinished(pour));
             return true;
@@ -348,8 +400,8 @@ namespace BottleSort.UI
         void OnPourFinished(ActivePour pour)
         {
             _active.Remove(pour);
-            _pouring.Remove(pour.Move.From);
-            _pouring.Remove(pour.Move.To);
+            MarkPouring(pour.Move.From, -1);
+            MarkPouring(pour.Move.To, -1);
             GameEvents.RaisePourFinished(pour.Move, pour.Outcome);
             FinishMove(pour.Move, pour.Outcome, pour.Changes);
         }
@@ -358,7 +410,7 @@ namespace BottleSort.UI
         {
             var state = _session.State;
             for (int i = 0; i < field.Slots.Count && i < state.BottleCount; i++)
-                if (!_pouring.Contains(i))
+                if (!_pouring.ContainsKey(i))
                     SyncSlot(i, true);
             RefreshHud();
 
@@ -382,12 +434,20 @@ namespace BottleSort.UI
             }
             foreach (int bottle in changes.Unlocked)
                 GameEvents.RaiseBottleUnlocked(bottle);
+            // Ткань сдёргивают со свистом, а не со щелчком замка
+            if (outcome.UncoveredAny)
+            {
+                UiFeedback.Play(UiSound.Whoosh, 0.8f);
+                Haptics.Impact(HapticStrength.Medium);
+            }
             foreach (var (bottle, layers) in changes.Revealed)
                 GameEvents.RaiseHiddenRevealed(bottle, layers);
 
             if (_guide == null)
             {
-                if (outcome.UnlockedAny)
+                if (outcome.UncoveredAny)
+                    toast.ShowKey("toast_uncovered", 1.5f);
+                else if (outcome.UnlockedAny)
                     toast.ShowKey("toast_unlocked", 1.5f);
                 else if (outcome.ThawedAny && !outcome.CompletedBottle)
                     toast.ShowKey("toast_thawed", 1.3f);
@@ -426,7 +486,7 @@ namespace BottleSort.UI
         {
             var state = _session.State;
             for (int i = 0; i < field.Slots.Count && i < state.BottleCount; i++)
-                if (!_pouring.Contains(i))
+                if (!_pouring.ContainsKey(i))
                     WorldViewAt(i)?.SetFrozen(state[i].FrozenTurns);
         }
 
@@ -456,7 +516,7 @@ namespace BottleSort.UI
                 return;
             }
             // Пустая или уже собранная бутылка без выбора — просто ничего не происходит.
-            if (error != MoveError.SourceLocked && error != MoveError.SourceFrozen)
+            if (error != MoveError.SourceLocked && error != MoveError.SourceFrozen && error != MoveError.SourceCovered)
                 return;
             field.SlotAt(index).Shake();
             GameEvents.RaiseInvalidMove(error);
@@ -477,6 +537,8 @@ namespace BottleSort.UI
             var bottle = _session.State[index];
             if (error == MoveError.SourceLocked || error == MoveError.TargetLocked)
                 toast.ShowKey("toast_locked");
+            else if (error == MoveError.SourceCovered || error == MoveError.TargetCovered)
+                toast.Show(Loc.Format("toast_covered", bottle.ClothLeft));
             else
                 toast.Show(Loc.Format("toast_frozen", bottle.FrozenTurns));
         }
@@ -698,6 +760,8 @@ namespace BottleSort.UI
                 case MoveError.SourceLocked: return "err_locked";
                 case MoveError.TargetFrozen:
                 case MoveError.SourceFrozen: return "err_frozen";
+                case MoveError.TargetCovered:
+                case MoveError.SourceCovered: return "err_covered";
                 default: return null;
             }
         }

@@ -99,6 +99,8 @@ namespace BottleSort.Core
                 return MoveError.SourceLocked;
             if (bottle.IsFrozen)
                 return MoveError.SourceFrozen;
+            if (bottle.IsCovered)
+                return MoveError.SourceCovered;
             if (bottle.IsEmpty)
                 return MoveError.SourceEmpty;
             // Собранный цвет ещё может понадобиться фигурке спасения: тогда бутылку можно взять.
@@ -127,6 +129,8 @@ namespace BottleSort.Core
                 return MoveError.SourceLocked;
             if (source.IsFrozen)
                 return MoveError.SourceFrozen;
+            if (source.IsCovered)
+                return MoveError.SourceCovered;
 
             if (move.Kind == MoveKind.Flip)
             {
@@ -147,6 +151,8 @@ namespace BottleSort.Core
                 return MoveError.TargetLocked;
             if (target.IsFrozen)
                 return MoveError.TargetFrozen;
+            if (target.IsCovered)
+                return MoveError.TargetCovered;
             if (target.IsFull)
                 return MoveError.TargetFull;
             // Фигурке спасения неважно, что сверху: она ждёт следующий цвет рецепта.
@@ -242,8 +248,20 @@ namespace BottleSort.Core
                     outcome.RevealedAny = true;
             }
 
+            if (outcome.CompletedBottle)
+                outcome.UncoveredAny = PullCloth();
             outcome.UnlockedAny = UnlockByCompletedColors();
             outcome.Won = IsWon;
+        }
+
+        // Каждая собранная бутылка сдвигает счётчик на всех тканях
+        private bool PullCloth()
+        {
+            bool uncovered = false;
+            foreach (var bottle in bottles)
+                if (bottle.ClothLeft > 0 && --bottle.ClothLeft == 0)
+                    uncovered = true;
+            return uncovered;
         }
 
         private bool UnlockByCompletedColors()

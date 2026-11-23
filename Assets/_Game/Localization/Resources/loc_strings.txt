@@ -42,6 +42,8 @@ toast_unlocked	Замок открыт!	Lock opened!
 toast_thawed	Лёд растаял!	The ice melted!
 toast_locked	Закрыто — собери любой цвет	Locked — sort any color first
 toast_frozen	Лёд: осталось ходов — {0}	Ice: moves left — {0}
+toast_covered	Под тканью — собери ещё бутылок: {0}	Under the cloth — sort {0} more
+toast_uncovered	Ткань слетела!	The cloth is off!
 toast_out_of_moves	Ходы закончились — начни заново	Out of moves — try again
 toast_nothing_to_undo	Нечего отменять	Nothing to undo
 toast_ad_undo	Реклама просмотрена: +1 отмена	Ad watched: +1 undo
@@ -57,6 +59,29 @@ err_color	Сюда нельзя: сверху другой цвет	Can't pour h
 err_tint	Эта бутылка принимает только свой цвет	This bottle takes only its own color
 err_locked	Бутылка заперта	The bottle is locked
 err_frozen	Бутылка во льду	The bottle is frozen
+err_covered	Бутылка под тканью	The bottle is under a cloth
+feature_new	НОВОЕ	NEW
+feature_ok	Понятно	Got it
+feature_hidden	Скрытые слои	Hidden layers
+feature_hidden_rule	Под «?» спрятан цвет. Он откроется, когда окажется сверху.	A color hides under «?». It shows up once it is on top.
+feature_ice	Лёд	Ice
+feature_ice_rule	Замёрзшую бутылку трогать нельзя. Лёд тает с каждым ходом — число показывает, сколько ещё.	A frozen bottle can't be touched. The ice melts with every move — the number shows how many are left.
+feature_lock	Замок	Lock
+feature_lock_rule	Запертую бутылку трогать нельзя. Собери любой цвет — и замок откроется.	A locked bottle can't be touched. Sort any color and the lock opens.
+feature_colored_lock	Цветной замок	Color lock
+feature_colored_lock_rule	Этот замок открывает только свой цвет: собери бутылку этого цвета.	This lock opens only with its own color: sort a bottle of that color.
+feature_tint	Цветное стекло	Tinted glass
+feature_tint_rule	Цветная бутылка принимает только свой цвет.	A tinted bottle takes only its own color.
+feature_cloth	Ткань	Cloth
+feature_cloth_rule	Бутылку накрыли тканью — её не видно и трогать нельзя. Собери столько бутылок, сколько написано, и ткань сдёрнут.	The bottle is covered with a cloth — you can't see or touch it. Sort as many bottles as the number shows and the cloth comes off.
+feature_pipette	Пипетка	Pipette
+feature_pipette_rule	Из бутылки с пипеткой льётся только один слой за ход.	A bottle with a pipette pours only one layer per move.
+feature_hourglass	Песочные часы	Hourglass
+feature_hourglass_rule	Часы можно перевернуть: слои встанут в обратном порядке.	You can flip the hourglass: the layers turn upside down.
+feature_five_layers	Пять слоёв	Five layers
+feature_five_layers_rule	Теперь в каждой бутылке по пять слоёв одного цвета.	Now every color has five layers.
+feature_move_limit	Лимит ходов	Move limit
+feature_move_limit_rule	Ходов ограниченное число — следи за счётчиком.	Moves are limited — keep an eye on the counter.
 tut1_take	Нажми на бутылку, чтобы взять из неё воду	Tap a bottle to pick up its water
 tut1_pick_empty	Теперь нажми на пустую бутылку	Now tap the empty bottle
 tut1_step2	Синий перелился весь сразу. Теперь налей красный на красный	All the blue moved at once. Now pour red onto red

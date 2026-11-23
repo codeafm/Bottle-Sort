@@ -342,8 +342,7 @@ namespace BottleSort.UI.Tests
             Tap(move.From);
             yield return Frames(0.3f);
             Tap(move.To);
-            // Подъём, перелёт и наклон — 0.69 с, уровень начинает меняться через 0.07 с после струи.
-            yield return Frames(0.76f + layers * BottleView.LayerStepSeconds * share);
+            yield return Frames(PourAnimator.SecondsUntilLevelsMove + layers * BottleView.LayerStepSeconds * share);
             Time.timeScale = 0f;
             yield return null;
             var marks = new List<(string, Rect)>

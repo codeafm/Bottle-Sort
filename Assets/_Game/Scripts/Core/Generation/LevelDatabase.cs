@@ -11,7 +11,7 @@ namespace BottleSort.Core
     // L12|t=Normal|r=Hard|u=4|p=17|x=1|k=5|m=0|ok=1|b=RGBY BBRG - -;f3|s=0-3,1-3|ds=41.2|rw=0.5|gw=0.6|bw=0.6
     // rt — номер пересборки с другим seed, если уровень повторял соседа (LevelAudit).
     // Бутылка: слои снизу вверх или «-», дальше через «;» её свойства: c — вместимость, если не U; f — лёд;
-    // L — замок; k — цвет замка; a — принимает только цвет; p — пипетка; o — нельзя выливать; h — скрытые;
+    // L — замок; w — ткань (сколько собрать); k — цвет замка; a — принимает только цвет; p — пипетка; o — нельзя выливать; h — скрытые;
     // x — перевороты; s — форма; r — рецепт фигурки.
     public sealed class LevelDatabase
     {
@@ -175,6 +175,7 @@ namespace BottleSort.Core
                 if (bottle.Capacity != state.Unit) s.Append(";c").Append(Num(bottle.Capacity));
                 if (bottle.FrozenTurns > 0) s.Append(";f").Append(Num(bottle.FrozenTurns));
                 if (bottle.IsLocked) s.Append(";L");
+                if (bottle.ClothLeft > 0) s.Append(";w").Append(Num(bottle.ClothLeft));
                 if (bottle.LockColor != Palette.AnyColor) s.Append(";k").Append(Palette.ToLetter(bottle.LockColor));
                 if (bottle.AcceptColor != Palette.AnyColor) s.Append(";a").Append(Palette.ToLetter(bottle.AcceptColor));
                 if (bottle.PourLimit > 0) s.Append(";p").Append(Num(bottle.PourLimit));
@@ -199,7 +200,7 @@ namespace BottleSort.Core
             {
                 var parts = token.Split(';');
                 int capacity = unit, frozen = 0, lockColor = Palette.AnyColor, accept = Palette.AnyColor;
-                int pourLimit = 0, hidden = 0, flips = 0;
+                int pourLimit = 0, hidden = 0, flips = 0, cloth = 0;
                 bool locked = false, canPourOut = true;
                 string shape = Bottle.DefaultShape;
                 byte[] recipe = null;
@@ -211,6 +212,7 @@ namespace BottleSort.Core
                         case 'c': capacity = Int(value); break;
                         case 'f': frozen = Int(value); break;
                         case 'L': locked = true; break;
+                        case 'w': cloth = Int(value); break;
                         case 'k': lockColor = Palette.FromLetter(value[0]); break;
                         case 'a': accept = Palette.FromLetter(value[0]); break;
                         case 'p': pourLimit = Int(value); break;
@@ -233,6 +235,7 @@ namespace BottleSort.Core
                         bottle.Push(Palette.FromLetter(letter));
                 bottle.FrozenTurns = frozen;
                 bottle.IsLocked = locked;
+                bottle.ClothLeft = cloth;
                 bottle.HiddenCount = hidden;
                 bottle.FlipsLeft = flips;
                 bottles.Add(bottle);

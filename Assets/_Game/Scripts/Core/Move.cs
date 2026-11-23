@@ -46,9 +46,11 @@ namespace BottleSort.Core
         SourceCompleted,
         SourceLocked,
         SourceFrozen,
+        SourceCovered,
         SourceNoPourOut,
         TargetLocked,
         TargetFrozen,
+        TargetCovered,
         TargetFull,
         ColorMismatch,
         TargetRejectsColor,
@@ -67,6 +69,7 @@ namespace BottleSort.Core
         public bool UnlockedAny;
         public bool ThawedAny;
         public bool RevealedAny;
+        public bool UncoveredAny;
         public bool Won;
     }
 }

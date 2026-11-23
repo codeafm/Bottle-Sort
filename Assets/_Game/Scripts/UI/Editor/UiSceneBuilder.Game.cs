@@ -365,7 +365,7 @@ namespace BottleSort.UI.Editor
             confetti.anchorMax = new Vector2(1f, 1f);
             confetti.pivot = new Vector2(0.5f, 1f);
             confetti.sizeDelta = Vector2.zero;
-            string[] colors = { "#C9283A", "#2D5FC4", "#E3B21E", "#2A9E4A", "#6E3BB0", "#1495AA", "#D9772A", "#C73278", "#85B524" };
+            string[] colors = { "#E52630", "#2E7BEA", "#F7C51C", "#2DBA55", "#8A45D6", "#1AC2CF", "#F58A23", "#E8418F", "#9ACD2A" };
             var random = new System.Random(11);
             for (int i = 0; i < 34; i++)
             {

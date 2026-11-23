@@ -35,6 +35,27 @@ namespace BottleSort.Editor.Levels
                 : $"Нарушений: {violations}. Подробности в {ReportPath}", "OK");
         }
 
+        // Достраивает уровни, которых нет в базе (не собрались при полной сборке), не трогая остальные
+        public static void FillMissingFromCommandLine()
+        {
+            var database = LevelDatabase.Parse(File.ReadAllText(DatabasePath));
+            var levels = new List<GeneratedLevel>();
+            for (int number = 1; number <= LevelCount; number++)
+            {
+                if (database.Contains(number))
+                {
+                    levels.Add(database.Get(number));
+                    continue;
+                }
+                var built = LevelAudit.BuildWithRetries(number);
+                Debug.Log($"[Levels] L{number} built with retry {built.Retry}");
+                levels.Add(built);
+            }
+            File.WriteAllText(DatabasePath, LevelDatabase.Write(levels, database.GenVersion, database.BuildSeconds));
+            AssetDatabase.ImportAsset(DatabasePath);
+            EditorApplication.Exit(0);
+        }
+
         public static void BuildFromCommandLine()
         {
             int to = LevelCount;

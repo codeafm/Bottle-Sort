@@ -9,6 +9,7 @@ namespace BottleSort.Core
     //   44..47      — оставшиеся ходы льда
     //   48          — замок
     //   49..50      — перевороты
+    //   51..52      — сколько ещё собрать, чтобы слетела ткань
     //   56..63      — номер «настройки» бутылки (вместимость, тонировка, цвет замка и т.п.)
     // Настройка лежит в старших битах, поэтому после сортировки бутылки с одинаковой настройкой
     // стоят подряд, а порядок настроек в отсортированной позиции всегда один и тот же.
@@ -19,10 +20,12 @@ namespace BottleSort.Core
         private const int FrozenShift = 44;
         private const int LockedShift = 48;
         private const int FlipsShift = 49;
+        private const int ClothShift = 51;
         private const int SetupShift = 56;
 
         private const int MaxFrozen = 15;
         private const int MaxFlips = 3;
+        private const int MaxCloth = 3;
         private const int MaxColorCode = 15;
 
         private readonly List<Bottle> setups = new List<Bottle>();
@@ -41,7 +44,7 @@ namespace BottleSort.Core
             for (int i = 0; i < Width; i++)
             {
                 var bottle = root[i];
-                if (bottle.FrozenTurns > MaxFrozen || bottle.FlipsLeft > MaxFlips)
+                if (bottle.FrozenTurns > MaxFrozen || bottle.FlipsLeft > MaxFlips || bottle.ClothLeft > MaxCloth)
                     throw new ArgumentException($"Bottle {i} has counters the solver can't pack");
                 originalSetupIds[i] = SetupIdOf(bottle);
             }
@@ -97,6 +100,7 @@ namespace BottleSort.Core
                 bottle.FrozenTurns = (int)((packed >> FrozenShift) & 0xF);
                 bottle.IsLocked = ((packed >> LockedShift) & 1) != 0;
                 bottle.FlipsLeft = (int)((packed >> FlipsShift) & 0x3);
+                bottle.ClothLeft = (int)((packed >> ClothShift) & 0x3);
             }
         }
 
@@ -115,6 +119,7 @@ namespace BottleSort.Core
             if (bottle.IsLocked)
                 packed |= 1UL << LockedShift;
             packed |= (ulong)Math.Min(bottle.FlipsLeft, MaxFlips) << FlipsShift;
+            packed |= (ulong)Math.Min(bottle.ClothLeft, MaxCloth) << ClothShift;
             packed |= (ulong)setupId << SetupShift;
             return packed;
         }

@@ -15,6 +15,7 @@ namespace BottleSort.Gameplay
         public Shader bottleShader;
         public Shader streamShader;
         public Shader backgroundShader;
+        public Shader clothShader;
         public Material spriteMaterial;
         public Material additiveMaterial;
 
