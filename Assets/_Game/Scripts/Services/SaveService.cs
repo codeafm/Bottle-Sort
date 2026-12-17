@@ -119,6 +119,12 @@ namespace BottleSort.Services
                 data.nameSeed = PlayerNames.NewSeed();
             if (data.journeyFrom < 0)
                 data.journeyFrom = data.highestUnlocked;
+            if (DevSettings.UnlockAllLevels && !Application.isEditor && data.highestUnlocked < BottleSort.Core.LevelParams.LastPrebuiltLevel)
+            {
+                data.highestUnlocked = BottleSort.Core.LevelParams.LastPrebuiltLevel;
+                // Награды пути за открытые так уровни не начисляем
+                data.journeyFrom = data.highestUnlocked;
+            }
             data.coins = Mathf.Max(0, data.coins);
             data.calendarDay = Mathf.Clamp(data.calendarDay, 1, 7);
             data.musicVolume = Mathf.Clamp01(data.musicVolume);

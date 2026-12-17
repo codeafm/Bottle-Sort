@@ -14,6 +14,8 @@ namespace BottleSort.UI
         [SerializeField] Sprite normalCard;
         [SerializeField] Sprite myCard;
         [SerializeField] Image medal;
+        // Нарисованные медали за 1–3 место: золото, серебро, бронза. Без них медаль — подкрашенный кружок
+        [SerializeField] Sprite[] medalSprites;
         [SerializeField] TMP_Text rank;
         [SerializeField] AvatarView avatar;
         [SerializeField] TMP_Text playerName;
@@ -36,10 +38,19 @@ namespace BottleSort.UI
             else
                 background.sprite = isMe ? myCard : normalCard;
             medal.gameObject.SetActive(place <= 3);
+            bool painted = medalSprites != null && medalSprites.Length >= 3;
             if (place <= 3)
-                medal.color = Medals[place - 1];
+            {
+                if (painted)
+                {
+                    medal.sprite = medalSprites[place - 1];
+                    medal.color = Color.white;
+                }
+                else
+                    medal.color = Medals[place - 1];
+            }
             rank.text = Loc.Number(place);
-            rank.color = place <= 3 ? UiColors.Hex("#4A2A00") : UiColors.Hex("#14245C");
+            rank.color = place > 3 ? UiColors.Hex("#14245C") : painted ? Color.white : UiColors.Hex("#4A2A00");
             avatar.Show(entry.avatar, string.IsNullOrEmpty(entry.frame) ? Avatars.DefaultFrame : entry.frame, entry.name);
             playerName.text = string.IsNullOrWhiteSpace(entry.name) ? "?" : entry.name;
             // Флаг вместо букв; буквы остаются только для кода, которого нет в атласе.

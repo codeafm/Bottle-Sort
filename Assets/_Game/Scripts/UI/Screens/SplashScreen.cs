@@ -66,6 +66,8 @@ namespace BottleSort.UI
         [SerializeField] BrandIntro brandIntro;
         // Шаблон BottleViewAdapter — та же бутылка, что на поле
         [SerializeField] MonoBehaviour worldBottle;
+        // Выключено — заставка только из картинки, логотипа и полосы загрузки, без налива
+        [SerializeField] bool showPour = true;
 
         // Интро студии — один раз за запуск игры.
         static bool _introShown;
@@ -139,6 +141,8 @@ namespace BottleSort.UI
             _burstCycle = -1;
             _soundCycle = -1;
             AnimateLogo();
+            if (!showPour)
+                return;
             if (worldBottle != null && Application.isPlaying)
                 SetupWorldBottles();
             else
@@ -170,7 +174,7 @@ namespace BottleSort.UI
                 return;
 
             _pourTime += dt;
-            if (_worldTarget != null)
+            if (showPour && _worldTarget != null)
                 UpdateWorldPour();
             else
                 Pose(_pourTime, true);
@@ -187,9 +191,9 @@ namespace BottleSort.UI
             loadingLabel.SetArgs(Mathf.RoundToInt(_shownProgress * 100f));
 
             // «Готово!» — когда и полоса дошла, и бутылка стоит полной (обычно это совпадает: круг = минимальный показ).
-            bool bottleFull = _worldTarget != null
+            bool bottleFull = !showPour || (_worldTarget != null
                 ? _filledAt >= 0f && _elapsed - _filledAt >= WorldSettle
-                : _pourTime >= 0f && Phase(_pourTime) >= UntiltEnd;
+                : _pourTime >= 0f && Phase(_pourTime) >= UntiltEnd);
             if (_shownProgress >= 1f && bottleFull)
                 Ready();
         }
@@ -316,6 +320,8 @@ namespace BottleSort.UI
         // Кадр налива на момент time от начала первого круга. live — идёт сама заставка (тогда вспыхивают звёздочки).
         void Pose(float time, bool live)
         {
+            if (!showPour)
+                return;
             var pourerRoot = pourer.transform.parent;
             if (float.IsNaN(_pourAngle))
             {

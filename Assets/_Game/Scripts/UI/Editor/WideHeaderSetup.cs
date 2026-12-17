@@ -14,6 +14,7 @@ namespace BottleSort.UI.Editor
         {
             Widen("ShopScreen");
             Widen("RatingScreen");
+            Widen("ProfileScreen");
             Debug.Log("[WideHeader] applied");
         }
 
