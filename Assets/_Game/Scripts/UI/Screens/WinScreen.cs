@@ -19,6 +19,9 @@ namespace BottleSort.UI
     {
         [SerializeField] ChestOpening chestOpening;
         [SerializeField] Image[] stars;
+        // Нарисованные звёзды: золотая и пустая. Без них пустая звезда — та же, только тёмная
+        [SerializeField] Sprite starEarned;
+        [SerializeField] Sprite starEmpty;
         [SerializeField] LocalizedText levelDone;
         [SerializeField] GameObject movesChip;
         [SerializeField] LocalizedText movesLabel;
@@ -84,7 +87,13 @@ namespace BottleSort.UI
             {
                 var star = stars[i];
                 bool earned = i < _result.Stars;
-                star.color = earned ? Color.white : new Color(0.35f, 0.3f, 0.45f, 0.6f);
+                if (starEarned != null && starEmpty != null)
+                {
+                    star.sprite = earned ? starEarned : starEmpty;
+                    star.color = Color.white;
+                }
+                else
+                    star.color = earned ? Color.white : new Color(0.35f, 0.3f, 0.45f, 0.6f);
                 star.transform.localScale = Vector3.zero;
                 star.transform.localRotation = Quaternion.Euler(0f, 0f, 40f);
                 var t = star.transform;

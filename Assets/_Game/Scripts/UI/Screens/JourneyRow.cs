@@ -15,6 +15,8 @@ namespace BottleSort.UI
         [SerializeField] Image glyph;
         [SerializeField] TMP_Text amount;
         [SerializeField] GameObject check;
+        // Закрытые уровни — замок вместо отметки (может не быть в старом префабе)
+        [SerializeField] GameObject lockMark;
         [SerializeField] Sprite coinsSprite;
         [SerializeField] Sprite undoSprite;
         [SerializeField] Sprite hintBase;
@@ -72,6 +74,8 @@ namespace BottleSort.UI
 
             bool passed = state != Journey.State.Ahead;
             check.SetActive(passed);
+            if (lockMark != null)
+                lockMark.SetActive(!passed);
             var faded = new Color(1f, 1f, 1f, passed ? 0.6f : 1f);
             icon.color = faded;
             glyph.color = faded;
