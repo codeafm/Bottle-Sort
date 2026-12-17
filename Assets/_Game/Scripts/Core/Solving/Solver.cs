@@ -156,6 +156,8 @@ namespace BottleSort.Core
                     {
                         codec.Decode(nodes.Buffer, nodes.OffsetOf(node), scratch);
                         scratch.Apply(move);
+                        if (scratch.IsLost)
+                            continue;
                         codec.EncodeCanonical(scratch, nodes.Buffer, nodes.DraftOffset);
 
                         int known = nodes.FindDraft();
@@ -215,7 +217,7 @@ namespace BottleSort.Core
 
             private int Priority(int depth, int heuristic) => depth * 10 + heuristic * weightTenths;
 
-            // Однородную бутылку в пустую такой же бутылки переливать бессмысленно: позиция та же.
+            // Однородную бутылку в пустую такой же бутылки переливать бессмысленно: позиция та же (бомбам такой ход только вредит).
             // Но пока на поле есть лёд, такой ход сдвигает счётчики и может понадобиться, чтобы переждать.
             private void CollectMoves(LevelState state, List<Move> result)
             {
@@ -267,6 +269,8 @@ namespace BottleSort.Core
                     {
                         var next = current.Clone();
                         next.Apply(move);
+                        if (next.IsLost)
+                            continue;
                         codec.EncodeOriginal(next, probe, 0);
                         if (SameSlice(probe, nodes.Buffer, targetOffset))
                         {

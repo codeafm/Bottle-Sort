@@ -74,9 +74,12 @@ namespace BottleSort.UI
                 yield return null;
                 if (_paused)
                     continue;
-                // Пока звук играет, время берём у него; после его конца (3.25 с) — обычные кадры, без скачков.
+                // Время идёт по кадрам, звук только подтягивает его вперёд. Ждать звук нельзя: браузер
+                // не пускает его до первого касания, и заставка стояла бы чёрной.
                 float step = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
-                elapsed = signature != null && signature.isPlaying ? Mathf.Max(elapsed, signature.time) : elapsed + step;
+                elapsed += step;
+                if (signature != null && signature.isPlaying)
+                    elapsed = Mathf.Max(elapsed, signature.time);
             }
             Present(1f);
             AudioService.Silenced = false;

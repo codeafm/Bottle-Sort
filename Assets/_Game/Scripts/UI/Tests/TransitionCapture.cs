@@ -80,8 +80,8 @@ namespace BottleSort.UI.Tests
                 if (now >= next)
                 {
                     Shot("launch", now);
-                    // Интро — каждые 0.2 с, сама заставка — раз в полсекунды, уход и появление меню — каждые 0.1 с.
-                    next += now < BrandIntro.Duration + 0.6f ? 0.2f : outroFrom < 0f ? 0.5f : Step;
+                    // Интро — каждые 0.2 с, сама заставка — каждые 0.25 с, уход и появление меню — каждые 0.1 с.
+                    next += now < BrandIntro.Duration + 0.6f ? 0.2f : outroFrom < 0f ? 0.25f : Step;
                 }
                 var router = FindRouter();
                 bool inMenu = router != null && router.Current != null && router.Current.Id == ScreenId.Menu;

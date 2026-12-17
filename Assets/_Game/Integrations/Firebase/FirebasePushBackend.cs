@@ -1,3 +1,5 @@
+// Мобильные SDK; в браузере вместо них Playgama Bridge.
+#if !UNITY_WEBGL
 using System;
 using BottleSort.Services;
 using Firebase.Extensions;
@@ -66,3 +68,5 @@ namespace BottleSort.Integrations
         }
     }
 }
+
+#endif

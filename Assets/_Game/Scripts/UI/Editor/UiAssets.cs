@@ -13,9 +13,9 @@ namespace BottleSort.UI.Editor
         public const string ArtDir = "Assets/_Game/Art/UI";
         const string BottleArtDir = "Assets/_Game/Art/Bottles";
         public const string FontsDir = "Assets/_Game/Fonts";
-        public const string FredokaAsset = FontsDir + "/Fredoka-Bold SDF.asset";
+        public const string FredokaAsset = FontsDir + "/Rubik-ExtraBold SDF.asset";
         public const string NunitoAsset = FontsDir + "/Nunito-ExtraBold SDF.asset";
-        public const string NunitoBlackAsset = FontsDir + "/Nunito-Black SDF.asset";
+        public const string NunitoBlackAsset = FontsDir + "/Rubik-ExtraBold Text SDF.asset";
         public const string ArimoAsset = FontsDir + "/Arimo-Bold SDF.asset";
 
         const string TmpEssentials = "Packages/com.unity.ugui/Package Resources/TMP Essential Resources.unitypackage";

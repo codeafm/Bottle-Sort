@@ -25,8 +25,9 @@ namespace BottleSort.Core
         public const int ShortJumpLimit = 25;
 
         // Уровень, который не удалось собрать, не роняет сборку: он попадает в failures и в отчёт.
+        // previous — готовые уровни до from: идут в результат как есть, по ним ловятся почти дубликаты нового хвоста.
         public static List<GeneratedLevel> Build(int from, int to, List<LevelIssue> failures, Action<int> progress = null,
-            int threads = 0)
+            int threads = 0, List<GeneratedLevel> previous = null)
         {
             var levels = new GeneratedLevel[to - from + 1];
             int done = 0;
@@ -45,8 +46,10 @@ namespace BottleSort.Core
                 progress?.Invoke(System.Threading.Interlocked.Increment(ref done));
             });
 
-            var built = levels.Where(l => l != null).ToList();
-            ReplaceNearDuplicates(built);
+            var built = new List<GeneratedLevel>(previous ?? new List<GeneratedLevel>());
+            int firstNew = built.Count;
+            built.AddRange(levels.Where(l => l != null));
+            ReplaceNearDuplicates(built, firstNew);
             return built;
         }
 
@@ -54,9 +57,9 @@ namespace BottleSort.Core
 
         // Похожие раскладки у соседей ловятся только после сборки всех уровней. Такой уровень пересобираем
         // с другим seed по порядку номеров, так что результат тоже детерминирован; номер попытки хранится в базе.
-        private static void ReplaceNearDuplicates(List<GeneratedLevel> levels)
+        private static void ReplaceNearDuplicates(List<GeneratedLevel> levels, int firstIndex = 0)
         {
-            for (int i = 0; i < levels.Count; i++)
+            for (int i = firstIndex; i < levels.Count; i++)
             {
                 var level = levels[i];
                 if (level.IsHandmade)
@@ -229,7 +232,7 @@ namespace BottleSort.Core
             if ((type == LevelType.Rescue) != (figures == 1))
                 issues.Add(Issue(level, "тип", $"фигурок спасения: {figures}"));
             bool wantsShapes = type == LevelType.Special || (type == LevelType.ChapterBoss && level.Spec.Number >= 30
-                && level.Spec.Number != 2000);
+                && level.Spec.Number != LevelParams.LastPrebuiltLevel);
             if (wantsShapes && shaped == 0)
                 issues.Add(Issue(level, "тип", "особый уровень без особых форм"));
             if (type == LevelType.Normal && shaped > 0)
@@ -256,7 +259,8 @@ namespace BottleSort.Core
             int number = level.Spec.Number;
             var features = FeaturesIn(level);
             foreach (var feature in features)
-                if (LevelParams.IntroLevel.TryGetValue(feature, out int intro) && number < intro)
+                if (LevelParams.IntroLevel.TryGetValue(feature, out int intro) && number < intro
+                    && !(feature == LevelParams.MoveLimit && features.Contains(LevelParams.Pipette)))
                     issues.Add(Issue(level, "расписание", $"фишка {feature} раньше ввода на L{intro}"));
 
             foreach (var pair in LevelParams.IntroLevel)
@@ -276,20 +280,28 @@ namespace BottleSort.Core
             if (HasHidden(state)) features.Add(LevelParams.Hidden);
             foreach (var bottle in state.Bottles)
             {
-                if (bottle.IsLocked)
+                if (bottle.IsCocoon)
+                    features.Add(LevelParams.Cocoon);
+                else if (bottle.IsLocked)
                     features.Add(bottle.LockColor == Palette.AnyColor ? LevelParams.Lock : LevelParams.ColoredLock);
+                if (bottle.IsPlaster)
+                    features.Add(LevelParams.Plaster);
                 if (bottle.AcceptColor != Palette.AnyColor) features.Add(LevelParams.Tint);
                 if (bottle.PourLimit > 0) features.Add(LevelParams.Pipette);
                 if (bottle.FlipsLeft > 0) features.Add(LevelParams.Hourglass);
+                if (bottle.Stones > 0) features.Add(LevelParams.Stone);
+                if (bottle.Chain > 0) features.Add(LevelParams.Chain);
+                if (bottle.Fuse > 0) features.Add(LevelParams.Bomb);
             }
-            if (state.Bottles.Any(b => b.FrozenTurns > 0)) features.Add(LevelParams.Ice);
+            if (state.Bottles.Any(b => b.FrozenTurns > 0 && !b.IsPlaster)) features.Add(LevelParams.Ice);
             if (state.Bottles.Any(b => b.ClothLeft > 0)) features.Add(LevelParams.Cloth);
             if (state.Unit == 5) features.Add(LevelParams.FiveLayers);
             if (level.MoveLimit > 0) features.Add(LevelParams.MoveLimit);
             return features.Distinct().ToList();
         }
 
-        private static bool HasHidden(LevelState state) => state.Bottles.Any(b => b.HiddenCount > 0);
+        // Слои под гипсом и коконом — часть этих фишек, отдельным «?» не считаются.
+        private static bool HasHidden(LevelState state) => state.Bottles.Any(b => b.HiddenCount > 0 && !b.IsPlaster && !b.IsCocoon);
 
         private static void CheckDeterminism(GeneratedLevel level, List<LevelIssue> issues)
         {

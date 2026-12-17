@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using BottleSort.Core;
+using BottleSort.Services;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -117,6 +118,420 @@ namespace BottleSort.UI.Tests
             var generated = MockupLevels.Late();
             for (int i = 0; i < generated.Count; i++)
                 yield return Level(generated[i], names[i]);
+        }
+
+        // Все ловушки в игре: по уровню на каждую, для обзора и доработки вида.
+        // Возврат на главную по вкладкам: картинка мастерской должна встать на весь экран
+        [UnityTest]
+        public IEnumerator CaptureMenuReturn()
+        {
+            var data = PlayerData.Current;
+            data.highestUnlocked = 24;
+            data.tutorialGiftTaken = true;
+            data.Save();
+            SimulateNotch();
+            yield return Open(SceneLoader.SplashScene);
+            Router.Show(ScreenId.Menu, false);
+            yield return Arrive();
+            yield return Settle(1.4f);
+            Router.Slide(ScreenId.Shop, -1);
+            yield return Settle(0.8f);
+            Router.Slide(ScreenId.Menu, 1);
+            yield return Settle(0.8f);
+            yield return Shot("menu_return_shop");
+            Router.Show(ScreenId.Levels);
+            yield return Settle(0.8f);
+            Router.Show(ScreenId.Menu);
+            yield return Settle(0.8f);
+            yield return Shot("menu_return_levels");
+        }
+
+        [UnityTest]
+        public IEnumerator CaptureGameRoom()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            var data = PlayerData.Current;
+            data.highestUnlocked = 24;
+            data.tutorialGiftTaken = true;
+            data.coins = 2000;
+            data.Save();
+            SimulateNotch();
+            yield return Open(SceneLoader.SplashScene);
+            Router.Show(ScreenId.Menu, false);
+            yield return Arrive();
+            yield return Settle(1f);
+            Router.Show(ScreenId.Calendar, false);
+            yield return Settle(1f);
+            yield return Shot("room_00");
+            var flagsAll = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var calendar = Router.Get<CalendarPopup>();
+            typeof(CalendarPopup).GetMethod("Claim", flagsAll).Invoke(calendar, new object[] { 1 });
+            yield return Settle(0.95f);
+            yield return Shot("room_scroll_mid");
+            yield return Settle(6f);
+            yield return Shot("room_scroll_done");
+
+            var overlay = Object.FindAnyObjectByType<MiniGameOverlay>(FindObjectsInactive.Include);
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var play = typeof(MiniGameOverlay).GetMethod("Play", flags);
+            foreach (MiniGame game in System.Enum.GetValues(typeof(MiniGame)))
+            {
+                overlay.Open(game);
+                yield return Settle(0.6f);
+                yield return Shot($"room_{game}_idle");
+                play.Invoke(overlay, null);
+                var board = overlay.GetComponentInChildren<MiniGameBoard>();
+                if (game == MiniGame.Cups)
+                {
+                    yield return Settle(4.5f);
+                    typeof(CupsBoard).GetMethod("Choose", flags).Invoke(board, new object[] { 1 });
+                }
+                else if (game == MiniGame.Chests)
+                {
+                    yield return Settle(0.5f);
+                    typeof(ChestsBoard).GetMethod("Choose", flags).Invoke(board, new object[] { 0 });
+                }
+                else if (game == MiniGame.Pairs)
+                {
+                    var flip = typeof(PairsBoard).GetMethod("Flip", flags);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        flip.Invoke(board, new object[] { i });
+                        yield return Settle(0.9f);
+                    }
+                }
+                yield return Settle(1.2f);
+                yield return Shot($"room_{game}_reveal");
+                yield return Settle(4f);
+                yield return Shot($"room_{game}_done");
+                overlay.Close();
+                yield return Settle(0.4f);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CaptureTrapGallery()
+        {
+            var data = PlayerData.Current;
+            data.highestUnlocked = 2000;
+            data.tutorialGiftTaken = true;
+            foreach (var feature in LevelParams.IntroLevel.Keys)
+                data.seenFeatures.Add(feature);
+            data.Save();
+            SimulateNotch();
+
+            yield return Open(SceneLoader.MenuScene);
+            Router.PlayLevel(24);
+            yield return Arrive();
+            yield return WaitReady();
+            foreach (int level in new[] { 81, 82 })
+            {
+                Router.PlayLevel(level);
+                yield return WaitReady();
+                yield return Settle(0.9f);
+                yield return Shot($"trap_{level}");
+            }
+        }
+
+        // Камень, цепь и бомба уровней 2001+ и финал 2500, где они вместе
+        [UnityTest]
+        public IEnumerator CaptureHardTraps()
+        {
+            var data = PlayerData.Current;
+            data.highestUnlocked = 2500;
+            data.tutorialGiftTaken = true;
+            foreach (var feature in LevelParams.IntroLevel.Keys)
+                data.seenFeatures.Add(feature);
+            data.Save();
+            SimulateNotch();
+
+            yield return Open(SceneLoader.MenuScene);
+            Router.PlayLevel(24);
+            yield return Arrive();
+            yield return WaitReady();
+            foreach (int level in new[] { 61, 2001, 2003, 2201 })
+            {
+                Router.PlayLevel(level);
+                yield return WaitReady();
+                yield return Settle(0.9f);
+                yield return Shot($"hard_{level}");
+            }
+        }
+
+        // Галерея уровней разных типов и размеров: проверить раскладку рядов и формы бутылок.
+        [UnityTest]
+        public IEnumerator CaptureLevelGallery()
+        {
+            var data = PlayerData.Current;
+            data.highestUnlocked = 2000;
+            data.tutorialGiftTaken = true;
+            // Карточки «новая фишка» не нужны на снимках раскладки.
+            foreach (var feature in LevelParams.IntroLevel.Keys)
+                data.seenFeatures.Add(feature);
+            data.Save();
+            SimulateNotch();
+
+            yield return Open(SceneLoader.MenuScene);
+            Router.PlayLevel(24);
+            yield return Arrive();
+            yield return WaitReady();
+            foreach (int level in new[] { 61, 66, 73, 92, 103, 110, 230, 410, 640, 1210, 1500, 1830 })
+            {
+                Router.PlayLevel(level);
+                yield return WaitReady();
+                yield return Settle(0.8f);
+                var field = Object.FindAnyObjectByType<GameScreen>().transform.Find("Content/Field");
+                var board = field.Find("Board");
+                Debug.Log($"[Gallery] L{level} field {((RectTransform)field).rect.size} board {((RectTransform)board).sizeDelta} scale {board.localScale.x:0.00}");
+                yield return Shot($"gallery_{level}");
+            }
+        }
+
+        // Шапка игры как в референсе и раскрытый столбик настроек.
+        [UnityTest]
+        public IEnumerator CaptureGameHud()
+        {
+            var data = PlayerData.Current;
+            data.coins = 1250;
+            data.highestUnlocked = 24;
+            data.tutorialGiftTaken = true;
+            data.undoCount = 3;
+            data.hintCount = 2;
+            data.extraBottleCount = 1;
+            data.Save();
+            SimulateNotch();
+
+            yield return Open(SceneLoader.MenuScene);
+            Router.PlayLevel(24);
+            yield return Arrive();
+            yield return WaitReady();
+            yield return Settle(1.2f);
+            var fieldRect = (RectTransform)Object.FindAnyObjectByType<GameScreen>().transform.Find("Content/Field");
+            Debug.Log($"[GameHudCapture] field {fieldRect.rect} offsetMin {fieldRect.offsetMin} offsetMax {fieldRect.offsetMax} anchors {fieldRect.anchorMin} {fieldRect.anchorMax}");
+            yield return Shot("game_hud");
+            Object.FindAnyObjectByType<GameSettingsMenu>().SetOpen(true);
+            yield return Settle(0.6f);
+            yield return Shot("game_settings");
+            Object.FindAnyObjectByType<GameSettingsMenu>().SetOpen(false, false);
+
+            var chest = Object.FindAnyObjectByType<ChestOpening>(FindObjectsInactive.Include);
+            chest.Play(new RewardBundle(150, 1, 1, 1), 2, null);
+            yield return Settle(1.2f);
+            yield return Shot("chest_closed");
+            chest.transform.Find("Dim").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            yield return Settle(0.75f);
+            yield return Shot("chest_burst");
+            yield return Settle(1.6f);
+            yield return Shot("chest_open");
+        }
+
+        // Рейтинг с придуманными игроками: в редакторе Firestore недоступен, а строки посмотреть нужно.
+        [UnityTest]
+        public IEnumerator CaptureRatingRows()
+        {
+            var data = PlayerData.Current;
+            data.highestUnlocked = 24;
+            data.tutorialGiftTaken = true;
+            data.Save();
+            SimulateNotch();
+            yield return Open(SceneLoader.MenuScene);
+            yield return Settle(0.6f);
+            Router.Show(ScreenId.Rating);
+            yield return Settle(0.6f);
+            var screen = Object.FindAnyObjectByType<RatingScreen>();
+            string[] names = { "Honey", "Алишер", "Marta", "Dilnoza", "Lucas", "Игорь", "Aigerim", "Kenji", "Сабина", "Omar" };
+            string[] countries = { "RU", "UZ", "DE", "TJ", "BR", "RU", "KZ", "JP", "TJ", "EG" };
+            var entries = new List<Leaderboard.Entry>();
+            for (int i = 0; i < names.Length; i++)
+                entries.Add(new Leaderboard.Entry { uid = "u" + i, name = names[i], avatar = "avatar_" + (i % 12 + 1), frame = "frame_avatar",
+                    country = countries[i], score = 3400 - i * 237, level = 1200 - i * 80 });
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            typeof(RatingScreen).GetMethod("Show", flags, null, new[] { typeof(List<Leaderboard.Entry>) }, null).Invoke(screen, new object[] { entries });
+            typeof(RatingScreen).GetField("status", flags).GetValue(screen).GetType();
+            ((Component)typeof(RatingScreen).GetField("status", flags).GetValue(screen)).gameObject.SetActive(false);
+            typeof(RatingScreen).GetMethod("RefreshMe", flags).Invoke(screen, new object[] { 57 });
+            yield return Settle(1.2f);
+            yield return Shot("rating_rows");
+        }
+
+        // Настройки: кнопки входа с иконками и, отдельным кадром, карточка вошедшего аккаунта.
+        [UnityTest]
+        public IEnumerator CaptureSettingsAccount()
+        {
+            var data = PlayerData.Current;
+            data.highestUnlocked = 24;
+            data.tutorialGiftTaken = true;
+            data.Save();
+            SimulateNotch();
+            yield return Open(SceneLoader.MenuScene);
+            yield return Settle(0.8f);
+            Router.Show(ScreenId.Settings);
+            yield return Settle(0.8f);
+            yield return Shot("settings_account");
+            var popup = Object.FindAnyObjectByType<SettingsPopup>();
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            T Field<T>(string name) => (T)typeof(SettingsPopup).GetField(name, flags).GetValue(popup);
+            Field<UnityEngine.UI.Button>("appleButton").gameObject.SetActive(false);
+            Field<UnityEngine.UI.Button>("googleButton").gameObject.SetActive(false);
+            Field<GameObject>("accountCard").SetActive(true);
+            Field<TMPro.TMP_Text>("accountName").text = "Firuz";
+            yield return Settle(0.3f);
+            yield return Shot("settings_signed");
+        }
+
+        // Подсказка «подарок уже получен» в меню.
+        [UnityTest]
+        public IEnumerator CaptureGiftToast()
+        {
+            var data = PlayerData.Current;
+            data.highestUnlocked = 24;
+            data.tutorialGiftTaken = true;
+            data.giftDate = System.DateTime.Now.ToString("yyyy-MM-dd");
+            data.Save();
+            SimulateNotch();
+            yield return Open(SceneLoader.MenuScene);
+            yield return Settle(1f);
+            var menu = Object.FindAnyObjectByType<MainMenuScreen>();
+            typeof(MainMenuScreen).GetMethod("OpenDailyGift", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(menu, null);
+            yield return new WaitForSecondsRealtime(0.45f);
+            yield return Shot("gift_toast");
+        }
+
+        // Что ловит нажатие на «Понятно» в карточке новой фишки.
+        [UnityTest]
+        public IEnumerator ProbeFeatureCardButton()
+        {
+            var data = PlayerData.Current;
+            data.highestUnlocked = 2000;
+            data.tutorialGiftTaken = true;
+            data.seenFeatures.Clear();
+            data.featureCardsVersion = 99;
+            data.Save();
+            SimulateNotch();
+            yield return Open(SceneLoader.MenuScene);
+            Router.PlayLevel(121);
+            yield return Arrive();
+            yield return WaitReady();
+            yield return Settle(1.2f);
+            var card = Object.FindAnyObjectByType<FeatureCard>(FindObjectsInactive.Include);
+            Debug.Log($"[Probe] card open={card != null && card.IsOpen}");
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var ok = (UnityEngine.UI.Button)typeof(FeatureCard).GetField("okButton", flags).GetValue(card);
+            var rect = (RectTransform)ok.transform;
+            var canvas = ok.GetComponentInParent<Canvas>().rootCanvas;
+            var cam = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            Vector2 point = RectTransformUtility.WorldToScreenPoint(cam, rect.TransformPoint(rect.rect.center));
+            var pointer = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current) { position = point };
+            var hits = new List<UnityEngine.EventSystems.RaycastResult>();
+            UnityEngine.EventSystems.EventSystem.current.RaycastAll(pointer, hits);
+            Debug.Log($"[Probe] button at {point}, interactable={ok.interactable}, hits={hits.Count}");
+            foreach (var hit in hits)
+                Debug.Log($"[Probe] hit {HierarchyPath(hit.gameObject.transform)} canvas={hit.module?.name} depth={hit.depth} order={hit.sortingOrder}");
+            yield return Shot("probe_card");
+            foreach (var hit in hits)
+                foreach (var component in hit.gameObject.GetComponents<Component>())
+                    Debug.Log($"[Probe] {hit.gameObject.name}: {component.GetType().Name}");
+            Debug.Log($"[Probe] ok listeners={ok.onClick.GetPersistentEventCount()} okObject={ok.gameObject.name} sameAsHit={ok.gameObject == hits[1].gameObject}");
+            var group = card.GetComponent<CanvasGroup>();
+            Debug.Log($"[Probe] before tap alpha={group?.alpha} timeScale={Time.timeScale}");
+            UnityEngine.EventSystems.ExecuteEvents.Execute(hits[0].gameObject, pointer, UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
+            UnityEngine.EventSystems.ExecuteEvents.Execute(hits[0].gameObject, pointer, UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
+            UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, pointer, UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
+            yield return new WaitForSecondsRealtime(1f);
+            Debug.Log($"[Probe] after tap open={card.IsOpen} alpha={group?.alpha} active={card.gameObject.activeInHierarchy}");
+            yield return Shot("probe_after");
+            var calls = typeof(UnityEngine.Events.UnityEventBase).GetField("m_Calls", flags).GetValue(ok.onClick);
+            var runtime = calls.GetType().GetField("m_RuntimeCalls", flags).GetValue(calls) as System.Collections.IList;
+            Debug.Log($"[Probe] IsInteractable={ok.IsInteractable()}");
+            foreach (var g in ok.GetComponentsInParent<CanvasGroup>(true))
+                Debug.Log($"[Probe] group {HierarchyPath(g.transform)} interactable={g.interactable} blocks={g.blocksRaycasts} ignoreParent={g.ignoreParentGroups} alpha={g.alpha}");
+            Debug.Log($"[Probe] runtime listeners={runtime?.Count} cardEnabled={card.enabled} cards={Object.FindObjectsByType<FeatureCard>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length}");
+            ok.onClick.Invoke();
+            yield return null;
+            Debug.Log($"[Probe] after invoke open={card.IsOpen}");
+        }
+
+        static string HierarchyPath(Transform t) => t.parent == null ? t.name : HierarchyPath(t.parent) + "/" + t.name;
+
+        // Падающая звезда за окном меню: кадр в полёте и кадр вспышки.
+        [UnityTest]
+        public IEnumerator CaptureMeteor()
+        {
+            var data = PlayerData.Current;
+            data.highestUnlocked = 24;
+            data.tutorialGiftTaken = true;
+            data.Save();
+            SimulateNotch();
+            yield return Open(SceneLoader.MenuScene);
+            yield return Settle(0.5f);
+            var workshop = Object.FindAnyObjectByType<MenuWorkshop>();
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var tail = (UnityEngine.UI.Image)typeof(MenuWorkshop).GetField("meteorTail", flags).GetValue(workshop);
+            var flash = (UnityEngine.UI.Image)typeof(MenuWorkshop).GetField("meteorFlash", flags).GetValue(workshop);
+            float until = Time.unscaledTime + 15f;
+            while (!tail.enabled && Time.unscaledTime < until)
+                yield return null;
+            yield return new WaitForSecondsRealtime(0.4f);
+            yield return Shot("meteor_fly");
+            while (!flash.enabled && Time.unscaledTime < until)
+                yield return null;
+            yield return new WaitForSecondsRealtime(0.12f);
+            yield return Shot("meteor_flash");
+        }
+
+        // Вкладки нового меню с нижней навигацией: главная, магазин, колесо, бонус, рейтинг и профиль.
+        [UnityTest]
+        public IEnumerator CaptureMenuTabs()
+        {
+            var data = PlayerData.Current;
+            data.coins = 1250;
+            data.highestUnlocked = 24;
+            data.tutorialGiftTaken = true;
+            data.wheelSpins = 1;
+            data.wheelDate = "";
+            data.stars = new List<int> { 3, 3, 3, 2, 3, 3, 1, 3, 3, 3, 3, 3, 3, 2, 3, 3, 3, 3, 3, 3, 2, 3, 1 };
+            data.Save();
+            SimulateNotch();
+
+            yield return Open(SceneLoader.MenuScene);
+            yield return Settle(1.6f);
+            yield return Shot("tab_home");
+            foreach (var (id, name) in new[] { (ScreenId.Shop, "tab_shop"), (ScreenId.Wheel, "tab_wheel"),
+                         (ScreenId.Calendar, "tab_bonus"), (ScreenId.Rating, "tab_rating"), (ScreenId.Profile, "profile") })
+            {
+                Router.Show(id, false);
+                yield return Settle(0.6f);
+                yield return Shot(name);
+            }
+
+            Router.Show(ScreenId.Menu, false);
+            Router.ShowPopup(ScreenId.Settings);
+            yield return Settle(0.8f);
+            yield return Shot("settings");
+            Router.ClosePopup(Router.Get<SettingsPopup>());
+
+            Router.Show(ScreenId.Profile, false);
+            Router.ShowPopup(ScreenId.EditProfile);
+            yield return Settle(0.8f);
+            yield return Shot("edit_profile");
+            Object.FindAnyObjectByType<EditProfilePopup>().transform.Find("Content/Panel/Tab 2").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            yield return Settle(0.5f);
+            yield return Shot("edit_profile_name");
+            Router.ClosePopup(Router.Get<EditProfilePopup>());
+
+            // Вид строк рейтинга на примере (только для снимка; в игре строки приходят из Firestore).
+            var rating = Router.Get<RatingScreen>();
+            Router.Show(ScreenId.Rating, false);
+            var sample = new List<Leaderboard.Entry>();
+            string[] names = { "Алина", "Max", "Тимур", "Sofia", "Игрок 3446", "Денис", "Emma" };
+            string[] countries = { "RU", "DE", "KZ", "IT", "RU", "UZ", "US" };
+            for (int i = 0; i < names.Length; i++)
+                sample.Add(new Leaderboard.Entry { uid = "u" + i, name = names[i], country = countries[i], score = 980 - i * 97, frame = "frame_avatar" });
+            typeof(RatingScreen).GetMethod("Show", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .Invoke(rating, new object[] { sample });
+            rating.transform.Find("Content/Status").gameObject.SetActive(false);
+            yield return Settle(1f);
+            yield return Shot("tab_rating_rows");
         }
 
         // Три кадра Wheel.dc.html: покой (1 попытка), вращение (rotate 1290°) и выигрыш джекпота (сектор +150 под стрелкой).

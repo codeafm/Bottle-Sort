@@ -26,17 +26,28 @@ namespace BottleSort.Services
         public PlayerData Load()
         {
             PlayerData data = null;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            bool found = TryParse(BottleSortReadSave(), out data);
+#else
             bool found = SaveStore.TryRead(Path, json => TryParse(json, out data), out _);
+#endif
             if (!found)
                 data = new PlayerData();
+            bool newName = data.nameSeed <= 0;
             Migrate(data);
             data.AttachStorage(this);
+            // Имя выдаём один раз: если не записать сразу, при следующем запуске оно сменилось бы
+            if (newName)
+                Save(data);
             return data;
         }
 
         public void Save(PlayerData data)
         {
             data.version = FormatVersion;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            BottleSortWriteSave(JsonUtility.ToJson(data));
+#else
             try
             {
                 SaveStore.WriteAtomic(Path, JsonUtility.ToJson(data));
@@ -46,9 +57,32 @@ namespace BottleSort.Services
                 // Нет места или нет доступа — игра продолжается, следующая запись попробует снова.
                 Debug.LogWarning($"[SaveService] Could not write {Path}: {e.Message}");
             }
+#endif
         }
 
-        public void Delete() => SaveStore.DeleteAll(Path);
+        public void Delete()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            BottleSortDeleteSave();
+#else
+            SaveStore.DeleteAll(Path);
+#endif
+        }
+
+        // В браузере файлов нет: прогресс лежит в хранилище Playgama (Plugins/WebGL/BottleSortStorage.jslib),
+        // шаблон страницы читает его до старта игры и сам отправляет изменения.
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern string BottleSortReadSave();
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void BottleSortWriteSave(string json);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void BottleSortDeleteSave();
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void BottleSortFlushSave();
+
+        public static void FlushWeb() => BottleSortFlushSave();
+#else
+        public static void FlushWeb()
+        {
+        }
+#endif
 
         static bool TryParse(string json, out PlayerData data)
         {
@@ -79,6 +113,12 @@ namespace BottleSort.Services
             if (data.chapterChests == null)
                 data.chapterChests = new System.Collections.Generic.List<int>();
             data.highestUnlocked = Mathf.Max(1, data.highestUnlocked);
+            if (data.journeyClaimed == null)
+                data.journeyClaimed = new System.Collections.Generic.List<int>();
+            if (data.nameSeed <= 0)
+                data.nameSeed = PlayerNames.NewSeed();
+            if (data.journeyFrom < 0)
+                data.journeyFrom = data.highestUnlocked;
             data.coins = Mathf.Max(0, data.coins);
             data.calendarDay = Mathf.Clamp(data.calendarDay, 1, 7);
             data.musicVolume = Mathf.Clamp01(data.musicVolume);

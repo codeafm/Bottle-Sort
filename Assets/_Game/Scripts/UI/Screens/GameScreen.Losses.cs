@@ -5,7 +5,7 @@ using BottleSort.Services;
 
 namespace BottleSort.UI
 {
-    // Проигрыш: кончились ходы на уровне с лимитом или перелить больше нечего.
+    // Проигрыш: кончились ходы на уровне с лимитом, перелить больше нечего или взорвалась бомба.
     // Игроку — карточка с выбором: продолжить (+5 ходов за рекламу, +1 бутылка, отмена хода) или «Заново».
     // Проигрыш считается для межстраничной рекламы один раз за попытку, ролик — только на «Заново».
     public sealed partial class GameScreen
@@ -63,6 +63,40 @@ namespace BottleSort.UI
             Router.ShowPopup(ScreenId.Reward);
         }
 
+        // Бомба взорвалась: вернуть ход назад (отмена из запаса или за ролик) или начать заново.
+        void OnBombExploded()
+        {
+            CountLoss("Взрыв бомбы");
+            int moves = _session.MovesMade;
+            Tweens.Delay(this, "loss", LossCardDelay, () => ShowBombExploded(moves));
+        }
+
+        void ShowBombExploded(int moves)
+        {
+            if (!IsOpen || _session == null || !_session.IsBombExploded || _session.MovesMade != moves)
+                return;
+            if (IsAnimating)
+            {
+                Tweens.Delay(this, "loss", 0.3f, () => ShowBombExploded(moves));
+                return;
+            }
+            var card = Router.Get<RewardPopup>();
+            if (card == null)
+            {
+                toast.ShowKey("toast_bomb_exploded", 2.5f);
+                return;
+            }
+            if (PlayerData.Current.undoCount > 0)
+            {
+                card.SetupPlainChoice("bomb_title", "bomb_text", default, "deadend_undo", Undo, "lose_restart", RestartAfterLoss);
+                card.SetHighlightCaption("×" + Loc.Number(PlayerData.Current.undoCount));
+            }
+            else
+                card.SetupChoice("bomb_title", "bomb_text", default, "deadend_undo", WatchAdForUndo, "lose_restart", RestartAfterLoss);
+            card.AllowDismiss();
+            Router.ShowPopup(ScreenId.Reward);
+        }
+
         void WatchAdForMoves()
         {
             // Ролик ещё грузится: говорим об этом и через пару секунд снова даём выбор.
@@ -101,7 +135,8 @@ namespace BottleSort.UI
         // карточку «уровень уже не решить» при живых ходах игроки принимали за ошибку.
         void CheckNoMoves()
         {
-            if (_guide != null || _session == null || _session.IsWon || _session.IsOutOfMoves || HasPour(_session.State))
+            if (_guide != null || _session == null || _session.IsWon || _session.IsOutOfMoves || _session.IsBombExploded
+                || HasPour(_session.State))
                 return;
             CountLoss("Нет ходов");
             int moves = _session.MovesMade;

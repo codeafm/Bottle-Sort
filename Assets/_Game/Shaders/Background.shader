@@ -1,4 +1,4 @@
-// Фон без текстур: радиальный градиент, дышащее свечение в центре, редкие мерцающие искорки и виньетка.
+// Фон без текстур: тёмный радиальный градиент, мелкие мерцающие звёздочки и виньетка.
 // Работает на любом разрешении, пропорции экрана передаёт BackgroundView через _Aspect.
 Shader "BottleSort/Background"
 {
@@ -10,7 +10,7 @@ Shader "BottleSort/Background"
         _Halo ("Halo color", Color) = (0.227, 0.482, 1, 1)
         _SparkGlow ("Spark glow", Color) = (0.588, 0.745, 1, 0.8)
         _Aspect ("Width / height", Float) = 0.5625
-        _SparkDensity ("Spark share of cells", Range(0, 1)) = 0.42
+        _SparkDensity ("Spark share of cells", Range(0, 1)) = 0.62
     }
 
     SubShader
@@ -60,27 +60,26 @@ Shader "BottleSort/Background"
                 float r = length((p - float2(0.5 * w, 0.35 * h)) / radius);
                 half3 col = r < 0.55 ? lerp(_Center.rgb, _Middle.rgb, r / 0.55) : lerp(_Middle.rgb, _Edge.rgb, saturate((r - 0.55) / 0.45));
 
-                float breath = 0.5 - 0.5 * cos(_Time.y * 6.2832 / 9.0);
-                float haloR = length(p - float2(0.5 * w, 0.4 * h)) / (260.0 * lerp(1.0, 1.08, breath));
-                float halo = 0.14 * saturate(1.0 - haloR / 0.65) * lerp(0.55, 0.85, breath);
-                col = lerp(col, _Halo.rgb, halo);
+                // Тёмный ровный фон как на видео заказчика: без свечения в центре, цвета темы приглушены
+                col *= 0.55;
 
-                // Одна искорка на ячейку 78x78, смещение внутри ячейки с отступом, чтобы свечение не резалось
-                float cellSize = 78.0;
+                // Мелкие звёздочки: в каждой ячейке 44x44 одна точка или четырёхлучевая звёздочка, мерцают вразнобой
+                float cellSize = 44.0;
                 float2 cell = floor(p / cellSize);
                 float seed = Hash(cell);
                 if (seed < _SparkDensity)
                 {
                     float2 pos = (cell + 0.2 + 0.6 * float2(Hash(cell + 17.1), Hash(cell + 31.7))) * cellSize;
-                    float size = 1.0 + Hash(cell + 5.3);
-                    float period = 3.0 + 4.0 * Hash(cell + 9.1);
+                    float period = 2.5 + 3.5 * Hash(cell + 9.1);
                     float tw = 0.5 - 0.5 * cos((_Time.y / period + Hash(cell + 2.9)) * 6.2832);
-                    float dist = length(p - pos);
-                    float core = saturate(size * lerp(0.6, 1.0, tw) - dist + 0.5);
-                    float glowS = exp(-dist * dist / 18.0) * _SparkGlow.a;
-                    float alpha = lerp(0.1, 0.75, tw);
-                    col = lerp(col, _SparkGlow.rgb, glowS * alpha * 0.6);
-                    col = lerp(col, 1.0, core * alpha);
+                    float2 d = abs(p - pos);
+                    float star = step(0.55, Hash(cell + 5.3));
+                    float ray = (2.0 + 2.2 * Hash(cell + 7.7)) * lerp(0.6, 1.0, tw);
+                    float rays = star * max(saturate(1.0 - d.x / ray) * saturate(0.8 - d.y), saturate(1.0 - d.y / ray) * saturate(0.8 - d.x));
+                    float dot = saturate((0.6 + 0.5 * star) * lerp(0.7, 1.0, tw) - length(d) + 0.5);
+                    float alpha = lerp(0.15, 0.9, tw) * lerp(0.55, 1.0, star);
+                    half3 starColor = lerp(_SparkGlow.rgb, 1.0, 0.6);
+                    col = lerp(col, starColor, saturate(max(dot, rays)) * alpha);
                 }
 
                 float2 vr = float2(0.7071 * w, 1.4142 * 0.6 * h);

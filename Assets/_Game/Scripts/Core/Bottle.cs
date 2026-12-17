@@ -20,6 +20,10 @@ namespace BottleSort.Core
         public bool CanPourOut { get; }
         // Фигурка из уровня-спасения: принимает только следующий цвет рецепта (снизу вверх), null — обычная бутылка.
         public byte[] Recipe { get; }
+        // Нижние слои-камни: это слои своего цвета, но вылить их нельзя. Бутылка собирается только этим цветом.
+        public int Stones { get; }
+        // Номер цепи: пока ни одна из бутылок с этим номером не собрана, из них нельзя выливать. 0 — без цепи.
+        public int Chain { get; }
 
         public int Count { get; private set; }
         public int HiddenCount { get; set; }
@@ -28,9 +32,12 @@ namespace BottleSort.Core
         public int FlipsLeft { get; set; }
         // Бутылка под тканью: не видно, что внутри, и трогать нельзя. Ткань слетает, когда собрано столько бутылок.
         public int ClothLeft { get; set; }
+        // Бомба: столько ходов осталось, чтобы собрать бутылку. 0 — бомбы нет или её обезвредили.
+        public int Fuse { get; set; }
+        public bool Exploded { get; set; }
 
         public Bottle(int capacity, string shape = DefaultShape, int acceptColor = Palette.AnyColor,
-            int lockColor = Palette.AnyColor, int pourLimit = 0, bool canPourOut = true, byte[] recipe = null)
+            int lockColor = Palette.AnyColor, int pourLimit = 0, bool canPourOut = true, byte[] recipe = null, int stones = 0, int chain = 0)
         {
             if (recipe != null && recipe.Length != capacity)
                 throw new ArgumentException("Recipe must fill the whole bottle", nameof(recipe));
@@ -45,6 +52,10 @@ namespace BottleSort.Core
             PourLimit = pourLimit;
             CanPourOut = canPourOut;
             Recipe = recipe;
+            if (stones < 0 || stones >= capacity || (stones > 0 && recipe != null))
+                throw new ArgumentOutOfRangeException(nameof(stones));
+            Stones = stones;
+            Chain = chain;
             layers = new byte[capacity];
         }
 
@@ -54,6 +65,11 @@ namespace BottleSort.Core
         public bool IsFrozen => FrozenTurns > 0;
         public bool IsCovered => ClothLeft > 0;
         public bool IsBlocked => IsLocked || FrozenTurns > 0 || ClothLeft > 0;
+        // Все слои, кроме верхнего, скрыты. Вместе со льдом это «гипс», с цветным замком — «кокон»:
+        // правила те же, другая только картинка (бутылку закрывают целиком).
+        public bool IsSealed => Count > 1 && HiddenCount >= Count - 1;
+        public bool IsPlaster => FrozenTurns > 0 && IsSealed;
+        public bool IsCocoon => IsLocked && LockColor != Palette.AnyColor && IsSealed;
         public int TopColor => Count == 0 ? Palette.AnyColor : layers[Count - 1];
 
         public byte this[int index]
@@ -83,6 +99,11 @@ namespace BottleSort.Core
         }
 
         public bool IsUniform => Count > 0 && TopRunLength == Count;
+
+        // Сколько слоёв сверху можно вылить за раз: камни не выливаются.
+        public int PourableRun => Math.Min(TopRunLength, Count - Stones);
+        public bool HasPourable => Count > Stones;
+        public bool HasBomb => Fuse > 0;
 
         // Собранная = ровно unit слоёв одного цвета. Для большой колбы (2U) это тоже ровно U.
         public bool IsCompleted(int unit) => Count == unit && IsUniform;
@@ -147,16 +168,19 @@ namespace BottleSort.Core
             copy.IsLocked = IsLocked;
             copy.FlipsLeft = FlipsLeft;
             copy.ClothLeft = ClothLeft;
+            copy.Fuse = Fuse;
+            copy.Exploded = Exploded;
             return copy;
         }
 
-        public Bottle CloneEmpty() => new Bottle(Capacity, Shape, AcceptColor, LockColor, PourLimit, CanPourOut, Recipe);
+        public Bottle CloneEmpty() => new Bottle(Capacity, Shape, AcceptColor, LockColor, PourLimit, CanPourOut, Recipe, Stones, Chain);
 
         // Форма только для вида: правила от неё не зависят, поэтому солвер её не различает.
         public bool HasSameRules(Bottle other)
         {
             return Capacity == other.Capacity && AcceptColor == other.AcceptColor && LockColor == other.LockColor
-                && PourLimit == other.PourLimit && CanPourOut == other.CanPourOut && SameRecipe(Recipe, other.Recipe);
+                && PourLimit == other.PourLimit && CanPourOut == other.CanPourOut && Stones == other.Stones && Chain == other.Chain
+                && SameRecipe(Recipe, other.Recipe);
         }
 
         private static bool SameRecipe(byte[] a, byte[] b)
@@ -175,7 +199,7 @@ namespace BottleSort.Core
         {
             if (!HasSameRules(other) || Shape != other.Shape || Count != other.Count || HiddenCount != other.HiddenCount
                 || FrozenTurns != other.FrozenTurns || IsLocked != other.IsLocked || FlipsLeft != other.FlipsLeft
-                || ClothLeft != other.ClothLeft)
+                || ClothLeft != other.ClothLeft || Fuse != other.Fuse || Exploded != other.Exploded)
                 return false;
             for (int i = 0; i < Count; i++)
                 if (layers[i] != other.layers[i])

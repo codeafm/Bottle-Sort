@@ -43,6 +43,12 @@ namespace BottleSort.UI
         [SerializeField] Image dust;
         [SerializeField] Rect tank = new Rect(300f, 560f, 340f, 270f);
         [SerializeField] Rect dustArea = new Rect(20f, 120f, 900f, 1100f);
+        // Падающая звезда видна только в окне: контейнер с RectMask2D, прибитый к стеклу картинки.
+        [SerializeField] RectTransform windowSky;
+        [SerializeField] Image meteorTail;
+        [SerializeField] Image meteorHead;
+        [SerializeField] Image meteorFlash;
+        [SerializeField] Image windowGlow;
         [SerializeField] int bubbleCount = 11;
         [SerializeField] int dustCount = 12;
 
@@ -92,6 +98,7 @@ namespace BottleSort.UI
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             AnimateLamps(t);
             AnimateStars(t);
+            AnimateMeteor(t);
             AnimateSplash(t);
             for (int i = 0; i < _bubbles.Length; i++)
                 MoveBubble(ref _bubbles[i], dt);
@@ -173,6 +180,92 @@ namespace BottleSort.UI
                 stars[i].color = color;
                 stars[i].rectTransform.localScale = Vector3.one * (0.6f + 0.5f * shine);
             }
+        }
+
+        const float MeteorFlight = 0.8f;
+        const float MeteorFlare = 0.75f;
+        float _nextMeteor = 2.5f;
+        float _meteorStart = -1f;
+        Vector2 _meteorFrom, _meteorTo;
+
+        // Раз в несколько секунд звезда чиркает по небу за окном, в конце вспыхивает, и окно на миг светлеет.
+        void AnimateMeteor(float t)
+        {
+            if (windowSky == null || meteorHead == null || meteorTail == null || meteorFlash == null)
+                return;
+            if (_meteorStart < 0f)
+            {
+                if (t < _nextMeteor)
+                {
+                    SetMeteorAlpha(0f, 0f, 0f);
+                    return;
+                }
+                _meteorStart = t;
+                var sky = windowSky.rect.size;
+                // Начало в верхней части окна, полёт вниз-влево или вниз-вправо — по очереди случайно.
+                float side = _random.NextDouble() < 0.65 ? 1f : -1f;
+                _meteorFrom = new Vector2(side * Range(0.05f, 0.35f) * sky.x, Range(0.18f, 0.36f) * sky.y);
+                var direction = new Vector2(-side, -Range(0.45f, 0.75f)).normalized;
+                _meteorTo = _meteorFrom + direction * sky.x * Range(0.55f, 0.75f);
+            }
+
+            float age = t - _meteorStart;
+            if (age > MeteorFlight + MeteorFlare)
+            {
+                _meteorStart = -1f;
+                _nextMeteor = t + Range(4.5f, 8.5f);
+                SetMeteorAlpha(0f, 0f, 0f);
+                return;
+            }
+
+            float unit = Unit;
+            var path = _meteorTo - _meteorFrom;
+            float angle = Mathf.Atan2(path.y, path.x) * Mathf.Rad2Deg;
+            if (age <= MeteorFlight)
+            {
+                float k = age / MeteorFlight;
+                float eased = 1f - (1f - k) * (1f - k) * (1f - k);
+                var head = Vector2.Lerp(_meteorFrom, _meteorTo, eased);
+                // Хвост вытягивается на разгоне и подбирается к концу, чтобы вспышка была точкой
+                float tail = (k < 0.6f ? k / 0.6f : (1f - k) / 0.4f) * 300f * unit;
+                meteorTail.rectTransform.anchoredPosition = head;
+                meteorTail.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
+                meteorTail.rectTransform.sizeDelta = new Vector2(Mathf.Max(1f, tail), 22f * unit);
+                meteorHead.rectTransform.anchoredPosition = head;
+                meteorHead.rectTransform.sizeDelta = Vector2.one * (40f + 10f * Mathf.Sin(age * 40f)) * unit;
+                meteorHead.rectTransform.localRotation = Quaternion.Euler(0f, 0f, age * 360f);
+                SetMeteorAlpha(Mathf.Clamp01(k * 6f), Mathf.Clamp01(k * 5f), 0f);
+                return;
+            }
+
+            float q = (age - MeteorFlight) / MeteorFlare;
+            meteorFlash.rectTransform.anchoredPosition = _meteorTo;
+            meteorFlash.rectTransform.sizeDelta = Vector2.one * (50f + 190f * Mathf.Sqrt(q)) * unit;
+            meteorFlash.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f * q);
+            meteorHead.rectTransform.anchoredPosition = _meteorTo;
+            meteorHead.rectTransform.sizeDelta = Vector2.one * 44f * (1f - q * 0.7f) * unit;
+            SetMeteorAlpha(0f, 1f - q, Mathf.Pow(1f - q, 1.4f));
+            if (windowGlow != null)
+            {
+                var color = windowGlow.color;
+                color.a = Mathf.Clamp01(color.a + 0.3f * Mathf.Sin(Mathf.PI * Mathf.Min(1f, q * 1.5f)));
+                windowGlow.color = color;
+            }
+        }
+
+        void SetMeteorAlpha(float tail, float head, float flash)
+        {
+            Fade(meteorTail, tail);
+            Fade(meteorHead, head);
+            Fade(meteorFlash, flash);
+        }
+
+        static void Fade(Image image, float alpha)
+        {
+            image.enabled = alpha > 0.001f;
+            var color = image.color;
+            color.a = alpha;
+            image.color = color;
         }
 
         // Круги расходятся по воде в колбе, капли подпрыгивают там, где в неё входит струя

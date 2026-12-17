@@ -240,6 +240,9 @@ namespace BottleSort.Services
                 case ScreenId.Reward: return "Награда";
                 case ScreenId.Calendar: return "Календарь";
                 case ScreenId.Wheel: return "Колесо удачи";
+                case ScreenId.Profile: return "Профиль";
+                case ScreenId.Rating: return "Рейтинг";
+                case ScreenId.EditProfile: return "Редактирование профиля";
                 default: return screen.ToString();
             }
         }

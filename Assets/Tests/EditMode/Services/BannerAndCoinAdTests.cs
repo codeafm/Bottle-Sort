@@ -9,31 +9,25 @@ namespace BottleSort.Tests
     {
         static BannerContext On(ScreenId screen) => new BannerContext { Screen = screen };
 
-        [TestCase(ScreenId.Menu)]
-        [TestCase(ScreenId.Levels)]
-        [TestCase(ScreenId.Shop)]
         [TestCase(ScreenId.Game)]
         [TestCase(ScreenId.Win)]
-        public void Banner_AlwaysShownOnScreens(ScreenId screen)
+        public void Banner_ShownInGame(ScreenId screen)
         {
             Assert.IsTrue(BannerRules.ShouldShow(On(screen)));
         }
 
-        // Для попапов ScreenShown не приходит, но и если бы пришёл, баннер бы остался.
-        [TestCase(ScreenId.Settings)]
-        [TestCase(ScreenId.Gift)]
-        [TestCase(ScreenId.Reward)]
+        // В меню и на его вкладках внизу навигация, баннера там нет.
+        [TestCase(ScreenId.Splash)]
+        [TestCase(ScreenId.Menu)]
+        [TestCase(ScreenId.Levels)]
+        [TestCase(ScreenId.Shop)]
         [TestCase(ScreenId.Calendar)]
         [TestCase(ScreenId.Wheel)]
-        public void Banner_ShownWithPopups(ScreenId popup)
+        [TestCase(ScreenId.Profile)]
+        [TestCase(ScreenId.Rating)]
+        public void Banner_HiddenInMenu(ScreenId screen)
         {
-            Assert.IsTrue(BannerRules.ShouldShow(On(popup)));
-        }
-
-        [Test]
-        public void Banner_HiddenOnSplash()
-        {
-            Assert.IsFalse(BannerRules.ShouldShow(On(ScreenId.Splash)));
+            Assert.IsFalse(BannerRules.ShouldShow(On(screen)));
         }
 
         [Test]
@@ -41,7 +35,7 @@ namespace BottleSort.Tests
         {
             var fullscreen = On(ScreenId.Game);
             fullscreen.FullscreenAdShowing = true;
-            var noAds = On(ScreenId.Levels);
+            var noAds = On(ScreenId.Game);
             noAds.NoAds = true;
             Assert.IsFalse(BannerRules.ShouldShow(fullscreen));
             Assert.IsFalse(BannerRules.ShouldShow(noAds));

@@ -36,13 +36,14 @@ namespace BottleSort.Core
         public bool HasMoveLimit => MoveLimit > 0;
         public int MovesLeft => HasMoveLimit ? Math.Max(MoveLimit - MovesMade, 0) : int.MaxValue;
         public bool IsOutOfMoves => HasMoveLimit && MovesMade >= MoveLimit && !IsWon;
+        public bool IsBombExploded => State.IsLost;
         public int Stars => IsTutorial ? 3 : StarRating.Calculate(MovesMade, Par, ExtraBottleUsed);
         public bool CanAddBottle => ExtraBottleAllowed && !ExtraBottleUsed;
 
         public MoveError TryMove(Move move, out MoveOutcome outcome)
         {
             outcome = default;
-            if (IsWon || IsOutOfMoves)
+            if (IsWon || IsOutOfMoves || IsBombExploded)
                 return MoveError.LevelOver;
 
             var error = State.Check(move);

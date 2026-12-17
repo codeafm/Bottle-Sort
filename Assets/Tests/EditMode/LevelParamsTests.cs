@@ -4,10 +4,10 @@ using NUnit.Framework;
 
 namespace BottleSort.Tests
 {
-    // Params(L) без генерации: это быстро, поэтому проверяем все 2000 номеров.
+    // Params(L) без генерации: это быстро, поэтому проверяем все номера готовой базы.
     public class LevelParamsTests
     {
-        const int LastLevel = 2000;
+        const int LastLevel = LevelParams.LastPrebuiltLevel;
 
         [Test]
         public void Type_FollowsSchedule()
@@ -21,9 +21,15 @@ namespace BottleSort.Tests
         {
             for (int level = 4; level <= LastLevel; level++)
             {
-                foreach (var feature in LevelParams.FeaturesOf(LevelParams.SpecFor(level)))
+                var spec = LevelParams.SpecFor(level);
+                foreach (var feature in LevelParams.FeaturesOf(spec))
+                {
+                    // Лимит ходов приходит вместе с пипеткой раньше своего ввода: без него пипетка ничего не усложняет.
+                    if (feature == LevelParams.MoveLimit && spec.Pipettes > 0)
+                        continue;
                     if (LevelParams.IntroLevel.TryGetValue(feature, out int intro))
                         Assert.GreaterOrEqual(level, intro, $"L{level} has {feature}");
+                }
             }
         }
 
@@ -68,7 +74,7 @@ namespace BottleSort.Tests
         }
 
         [Test]
-        public void MoveLimit_OnlyOnBossesAndItsIntro()
+        public void MoveLimit_OnlyOnBossesItsIntroAndPipettes()
         {
             for (int level = 4; level <= LastLevel; level++)
             {
@@ -76,7 +82,7 @@ namespace BottleSort.Tests
                 if (!spec.HasMoveLimit)
                     continue;
                 Assert.IsTrue(level == LevelParams.IntroLevel[LevelParams.MoveLimit]
-                    || (spec.Type == LevelType.Boss && level % 100 == 75), $"L{level}");
+                    || (spec.Type == LevelType.Boss && level % 100 == 75) || spec.Pipettes > 0, $"L{level}");
             }
         }
 

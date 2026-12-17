@@ -274,8 +274,7 @@ namespace BottleSort.Services
             // На заставке музыку включает она сама, когда закончится интро студии.
             if (_onSplash)
                 return;
-            if (animated)
-                Play(UiSound.Whoosh);
+            // Переход между экранами без «вжуха»: хватает тапа по кнопке, который уже прозвучал.
             PlayMusic(screen.Id == ScreenId.Game ? MusicTrack.Game : MusicTrack.Menu);
         }
 

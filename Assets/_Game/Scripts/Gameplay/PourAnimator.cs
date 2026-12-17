@@ -6,22 +6,27 @@ using UnityEngine;
 
 namespace BottleSort.Gameplay
 {
-    // Переливание по фазам макета: подъём → перелёт → наклон 66° → струя по слою → возврат наклона → назад.
-    // Тайминги макета игроки сочли медленными, поэтому всё примерно на треть быстрее.
+    // Переливание как на видео заказчика: подъём → перелёт с наклоном одним движением → струя по слою →
+    // назад с выпрямлением тоже одним движением. Бутылка ложится почти горизонтально, горлышко над самым
+    // горлышком цели; по мере опустошения она клонится дальше, вращаясь вокруг горлышка.
     // Правила хода сюда не входят: вызывающий код уже применил ход и передаёт, какими бутылки стали после него.
     public sealed class PourAnimator : MonoBehaviour
     {
-        public const float TiltDegrees = 66f;
+        public const float TiltDegrees = 80f;
+        const float MinTiltDegrees = 74f;
+        const float MaxTiltDegrees = 112f;
+        const float TiltFollowDegreesPerSecond = 240f;
         const float CssToWorld = 2f / 70f;
         const int SortingBoost = 30;
 
         const float LiftSeconds = 0.1f;
-        const float FlySeconds = 0.22f;
-        const float TiltSeconds = 0.16f;
-        const float StreamLeadSeconds = 0.05f;
-        const float LevelTailSeconds = 0.03f;
-        const float UntiltSeconds = 0.14f;
-        const float ReturnSeconds = 0.24f;
+        const float FlySeconds = 0.3f;
+        const float StreamLeadSeconds = 0.1f;
+        const float LevelTailSeconds = 0.08f;
+        const float HoldAfterStreamSeconds = 0.06f;
+        const float ReturnSeconds = 0.3f;
+        // Зазор между горлышками: струя видна, но бутылка почти касается цели
+        const float MouthGap = 24f;
 
         sealed class Run
         {
@@ -82,10 +87,10 @@ namespace BottleSort.Gameplay
         }
 
         public static float DurationFor(int layers) =>
-            LiftSeconds + FlySeconds + TiltSeconds + StreamLeadSeconds + layers * BottleView.LayerStepSeconds + LevelTailSeconds
-            + UntiltSeconds + ReturnSeconds;
+            LiftSeconds + FlySeconds + StreamLeadSeconds + layers * BottleView.LayerStepSeconds + LevelTailSeconds
+            + HoldAfterStreamSeconds + ReturnSeconds;
 
-        public static float SecondsUntilLevelsMove => LiftSeconds + FlySeconds + TiltSeconds + StreamLeadSeconds;
+        public static float SecondsUntilLevelsMove => LiftSeconds + FlySeconds + StreamLeadSeconds;
 
         public Coroutine Play(BottleView source, BottleView target, Bottle sourceAfter, Bottle targetAfter, Action onFinished = null)
         {
@@ -161,9 +166,12 @@ namespace BottleSort.Gameplay
                 yield return null;
             run.AtTarget = true;
 
-            var pose = PourPose(source, target);
-            yield return Move(body, liftedPos, pose.uprightPosition, Quaternion.identity, Quaternion.identity, FlySeconds, Ease.Glide);
-            yield return Tilt(body, pose.center, pose.pivotOffset, 0f, pose.angle, TiltSeconds, Ease.Tilt);
+            bool tiltRight = target.transform.position.x >= source.transform.position.x;
+            float sign = tiltRight ? -1f : 1f;
+            var pose = PourPose(source, target, source.PourAngle(tiltRight, MinTiltDegrees, MaxTiltDegrees));
+            yield return Swing(body, liftedPos + pose.pivotOffset, pose.center, pose.pivotOffset, 0f, pose.angle, FlySeconds);
+            Vector3 mouthAnchor = source.MouthPosition;
+            float angle = pose.angle;
 
             // Слои считаем здесь, а не на старте: предыдущий налив в эту цель к этому моменту уже их добавил
             int layers = Mathf.Max(1, targetAfter.Count - target.LayerCount);
@@ -176,6 +184,7 @@ namespace BottleSort.Gameplay
 
             float pourTime = 0f;
             bool levelsStarted = false;
+            bool splashed = false;
             float levelSeconds = layers * BottleView.LayerStepSeconds + LevelTailSeconds;
             while (pourTime < StreamLeadSeconds + levelSeconds)
             {
@@ -186,6 +195,20 @@ namespace BottleSort.Gameplay
                     source.AnimateLevelChange(sourceAfter, run.SourceHiddenAfter);
                     target.AnimateLevelChange(targetAfter, run.TargetHiddenAfter);
                 }
+                float wanted = sign * source.PourAngle(tiltRight, MinTiltDegrees, MaxTiltDegrees);
+                angle = Mathf.MoveTowards(angle, wanted, TiltFollowDegreesPerSecond * Time.deltaTime);
+                body.rotation = Quaternion.Euler(0f, 0f, angle);
+                body.position += mouthAnchor - source.MouthPosition;
+
+                // Струя долетела — вода в цели чуть проседает и едва заметно дрожит, пока льётся
+                if (!splashed && pourStream.HasReachedSurface)
+                {
+                    splashed = true;
+                    target.Disturb(-14f);
+                }
+                else if (splashed)
+                    target.Disturb(UnityEngine.Random.Range(-1f, 1f) * 50f * Time.deltaTime);
+
                 pourStream.SetEndpoints(source.MouthPosition, target.SurfacePosition);
                 yield return null;
             }
@@ -193,25 +216,29 @@ namespace BottleSort.Gameplay
             pourStream.End();
             run.Stream = null;
             run.StreamDone = true;
-            yield return Tilt(body, pose.center, pose.pivotOffset, pose.angle, 0f, UntiltSeconds, Ease.InOut);
+            // Хвост струи ещё падает — бутылка задерживается на миг, как настоящая
+            yield return new WaitForSeconds(HoldAfterStreamSeconds);
+            Vector3 pivotOffset = pose.pivotOffset;
+            Vector3 center = body.position + body.rotation * pivotOffset;
             run.AtTarget = false;
-            yield return Move(body, body.position, restPos, Quaternion.identity, Quaternion.identity, ReturnSeconds, Ease.Glide);
+            yield return Swing(body, center, restPos + pivotOffset, pivotOffset, angle, 0f, ReturnSeconds);
 
             Finish(run);
             onFinished?.Invoke();
         }
 
-        // Ставим бутылку так, чтобы после наклона горлышко оказалось чуть выше горлышка цели
-        public static (Vector3 uprightPosition, Vector3 center, Vector3 pivotOffset, float angle) PourPose(BottleView source, BottleView target)
+        // Ставим бутылку так, чтобы после наклона горлышко оказалось прямо над горлышком цели
+        public static (Vector3 uprightPosition, Vector3 center, Vector3 pivotOffset, float angle) PourPose(BottleView source, BottleView target,
+            float tiltDegrees = TiltDegrees)
         {
             var body = source.Body;
             float scale = body.lossyScale.x;
-            float angle = target.transform.position.x >= source.transform.position.x ? -TiltDegrees : TiltDegrees;
+            float angle = target.transform.position.x >= source.transform.position.x ? -tiltDegrees : tiltDegrees;
             var rotation = Quaternion.Euler(0f, 0f, angle);
 
             Vector3 mouthLocal = source.Body.InverseTransformPoint(source.MouthPosition);
             Vector3 pivotLocal = source.LocalPivot;
-            Vector3 landing = target.MouthPosition + Vector3.up * (6f * CssToWorld * target.transform.lossyScale.y + 0.1f * scale);
+            Vector3 landing = target.MouthPosition + Vector3.up * (MouthGap * CssToWorld * target.transform.lossyScale.y);
 
             Vector3 bodyPosition = landing - rotation * (mouthLocal * scale);
             Vector3 pivotOffset = pivotLocal * scale;
@@ -257,14 +284,16 @@ namespace BottleSort.Gameplay
             body.SetPositionAndRotation(to, rotTo);
         }
 
-        static IEnumerator Tilt(Transform body, Vector3 center, Vector3 pivotOffset, float fromDeg, float toDeg, float seconds, CubicBezier ease)
+        // Центр летит по плавной кривой, наклон идёт одновременно, чуть отставая в начале
+        static IEnumerator Swing(Transform body, Vector3 fromCenter, Vector3 toCenter, Vector3 pivotOffset, float fromDeg, float toDeg, float seconds)
         {
             float t = 0f;
             while (true)
             {
                 t += Time.deltaTime;
-                float k = ease.Evaluate(Mathf.Clamp01(t / seconds));
-                var rotation = Quaternion.Euler(0f, 0f, Mathf.LerpUnclamped(fromDeg, toDeg, k));
+                float k = Mathf.Clamp01(t / seconds);
+                var center = Vector3.LerpUnclamped(fromCenter, toCenter, Ease.Standard.Evaluate(k));
+                var rotation = Quaternion.Euler(0f, 0f, Mathf.LerpUnclamped(fromDeg, toDeg, Ease.InOut.Evaluate(k)));
                 body.SetPositionAndRotation(center - rotation * pivotOffset, rotation);
                 if (t >= seconds)
                     yield break;

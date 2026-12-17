@@ -1,62 +1,66 @@
 using System.Collections.Generic;
 using BottleSort.Core;
+using BottleSort.Services;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace BottleSort.UI
 {
-    // Карта уровней одной главы: извилистая дорожка снизу вверх, как в Levels.dc.html.
+    // Карта «Путешествие»: стеклянная трубка снизу вверх наливается по мере прохождения,
+    // каждые 5 уровней награда (выдаётся сама при входе на карту), у начала главы — её карточка, выше облака.
+    // Строк сотни, поэтому на экране живут только видимые, остальные берутся из пула при прокрутке.
     public sealed class LevelMapScreen : UiScreen
     {
-        const float Pt = 2.5f;
-        const float DotSpacing = 13f * Pt;
-        const float EdgePadding = 300f;
-        // Текущий уровень при открытии стоит на этой доле высоты видимой части сверху (в макете 24-й на y 492).
-        const float CurrentAt = 0.46f;
+        const float BottomPadding = 120f;
+        const float CardHeight = 620f;
+        const float RowStep = 210f;
+        const float CloudsHeight = 560f;
+        const float VisibleMargin = 500f;
+        // Текущий уровень при открытии стоит на этой доле высоты видимой части снизу
+        const float CurrentAt = 0.35f;
 
-        // «Змейка» из Levels.dc.html (узлы 20–29): x узла в pt и подъём от узла с номером на 0. Период 547 pt.
-        static readonly Vector2[] Pattern =
-        {
-            new Vector2(292, 0), new Vector2(305, 70), new Vector2(212, 118), new Vector2(108, 160), new Vector2(92, 238),
-            new Vector2(190, 298), new Vector2(290, 338), new Vector2(300, 408), new Vector2(200, 458), new Vector2(92, 492)
-        };
-        const float PatternRise = 547f;
-
-        [SerializeField] Button backButton;
+        [SerializeField] Button closeButton;
         [SerializeField] TMP_Text totalStars;
-        [SerializeField] LocalizedText chapterTitle;
-        [SerializeField] LocalizedText chapterName;
-        [SerializeField] TMP_Text chapterCount;
-        [SerializeField] RectTransform chapterFill;
-        [SerializeField] Button previousChapter;
-        [SerializeField] Button nextChapter;
         [SerializeField] ScrollRect scroll;
         [SerializeField] RectTransform content;
-        // Узлы и точки дорожки лежат в сцене заранее (на первую главу), длинным главам пул доращивается.
-        [SerializeField] List<LevelNode> nodes = new List<LevelNode>();
-        [SerializeField] List<Image> dots = new List<Image>();
+        [SerializeField] RectTransform tube;
+        [SerializeField] RectTransform tubeFill;
+        [SerializeField] RectTransform rowsLayer;
+        [SerializeField] RectTransform cardsLayer;
+        [SerializeField] RectTransform clouds;
+        [SerializeField] JourneyRow rowTemplate;
+        [SerializeField] JourneyChapter cardTemplate;
         [SerializeField] Toast toast;
 
-        int _chapter = 1;
+        struct Item
+        {
+            public bool IsCard;
+            public int Chapter;
+            public int Level;
+            public float Y;
+        }
+
+        readonly List<Item> _items = new List<Item>();
+        // Уровень и высота: по ним считается, докуда налита трубка
+        readonly List<Vector2> _anchors = new List<Vector2>();
+        readonly Dictionary<int, Component> _shown = new Dictionary<int, Component>();
+        readonly Stack<JourneyRow> _freeRows = new Stack<JourneyRow>();
+        readonly Stack<JourneyChapter> _freeCards = new Stack<JourneyChapter>();
+        float _height;
 
         public override ScreenId Id => ScreenId.Levels;
-        public override Theme? BackdropTheme => LevelPlan.ThemeOf(LevelSchedule.ChapterStart(_chapter));
+        public override Theme? BackdropTheme => LevelPlan.ThemeOf(PlayerData.Current.highestUnlocked);
 
         void Awake()
         {
-            backButton.onClick.AddListener(() => Router.Show(ScreenId.Menu));
-            previousChapter.onClick.AddListener(() => ShowChapter(_chapter - 1));
-            nextChapter.onClick.AddListener(() => ShowChapter(_chapter + 1));
-            foreach (var node in nodes)
-                node.Pressed += OnNodePressed;
+            closeButton.onClick.AddListener(() => Router.Show(ScreenId.Menu));
+            scroll.onValueChanged.AddListener(_ => RefreshVisible());
+            rowTemplate.gameObject.SetActive(false);
+            cardTemplate.gameObject.SetActive(false);
         }
 
-        public override void FillForEditor()
-        {
-            totalStars.text = Loc.Number(PlayerData.Current.TotalStars);
-            ShowChapter(LevelPlan.ChapterOf(PlayerData.Current.highestUnlocked));
-        }
+        public override void FillForEditor() => Build();
 
         public override bool OnBack()
         {
@@ -64,148 +68,164 @@ namespace BottleSort.UI
             return true;
         }
 
-        // Позиции узлов зависят от ширины экрана: при повороте или смене разрешения строим дорожку заново.
-        void OnRectTransformDimensionsChange()
-        {
-            if (IsOpen && nodes.Count > 0)
-                ShowChapter(_chapter);
-        }
-
         protected override void OnOpen()
         {
-            totalStars.text = Loc.Number(PlayerData.Current.TotalStars);
-            ShowChapter(LevelPlan.ChapterOf(PlayerData.Current.highestUnlocked));
+            // Награды за пройденные уровни выдаём при входе на карту одним окном, отдельных кнопок нет
+            var reward = Journey.CollectAll(PlayerData.Current);
+            Build();
+            if (reward.IsEmpty)
+                return;
+            Haptics.Success();
+            var popup = Router.Get<RewardPopup>();
+            popup.Setup("journey_reward_title", "journey_reward_text", reward, "chest_ok", null);
+            Router.ShowPopup(ScreenId.Reward);
+            UiFeedback.Play(UiSound.Reward);
         }
 
-        void ShowChapter(int chapter)
+        void Build()
         {
             var data = PlayerData.Current;
-            int lastOpenChapter = LevelPlan.ChapterOf(data.highestUnlocked);
-            _chapter = Mathf.Clamp(chapter, 1, lastOpenChapter + 1);
-            if (Router != null)
-                Router.RefreshBackdrop();
+            totalStars.text = Loc.Number(data.TotalStars);
+            ReleaseAll();
+            Layout(LevelPlan.ChapterOf(data.highestUnlocked) + 1);
 
-            int first = LevelSchedule.ChapterStart(_chapter);
-            int last = LevelPlan.ChapterEnd(_chapter);
-            int done = Mathf.Clamp(data.highestUnlocked - first, 0, last - first + 1);
-            chapterTitle.SetKey("map_chapter", _chapter, first, last);
-            chapterName.SetKey(LevelPlan.ChapterNameKey(_chapter));
-            chapterCount.text = $"{done} / {last - first + 1}";
-            chapterFill.anchorMax = new Vector2(done / (float)(last - first + 1), 1f);
-            previousChapter.interactable = _chapter > 1;
-            nextChapter.interactable = _chapter <= lastOpenChapter;
-
-            BuildPath(first, last);
-        }
-
-        void BuildPath(int first, int last)
-        {
-            foreach (var node in nodes)
-                node.gameObject.SetActive(false);
-            foreach (var dot in dots)
-                dot.gameObject.SetActive(false);
-
-            Canvas.ForceUpdateCanvases();
-            var data = PlayerData.Current;
-            int count = last - first + 1;
-            content.sizeDelta = new Vector2(content.sizeDelta.x, Rise(last) - Rise(first) + EdgePadding * 2f);
-            float height = content.sizeDelta.y;
-
-            var points = new Vector2[count];
-            for (int i = 0; i < count; i++)
-            {
-                float x = (Pattern[PatternIndex(first + i)].x - 195f) * Pt;
-                // Уровни идут снизу вверх, content растёт вниз от верхнего края.
-                float y = -(height - EdgePadding - (Rise(first + i) - Rise(first)));
-                points[i] = new Vector2(x, y);
-            }
-
-            int dotIndex = 0;
-            for (int i = 0; i + 1 < count; i++)
-            {
-                bool walked = first + i + 1 <= data.highestUnlocked;
-                float length = Vector2.Distance(points[i], points[i + 1]);
-                int dots = Mathf.Max(1, Mathf.FloorToInt(length / DotSpacing));
-                for (int d = 1; d < dots; d++)
-                {
-                    var dot = DotAt(dotIndex++);
-                    dot.rectTransform.anchoredPosition = Vector2.Lerp(points[i], points[i + 1], d / (float)dots);
-                    dot.color = walked ? UiColors.Hex("#FFC83D") : new Color(1f, 1f, 1f, 0.35f);
-                    dot.rectTransform.sizeDelta = Vector2.one * (walked ? 7f : 6f) * Pt;
-                }
-            }
-
-            int currentIndex = 0;
-            for (int i = 0; i < count; i++)
-            {
-                int level = first + i;
-                LevelNode.State state;
-                if (level < data.highestUnlocked)
-                    state = LevelNode.State.Done;
-                else if (level == data.highestUnlocked)
-                    state = LevelNode.State.Current;
-                else
-                    state = LevelPlan.IsBossNode(level) ? LevelNode.State.Boss : LevelNode.State.Locked;
-                if (state == LevelNode.State.Current)
-                    currentIndex = i;
-
-                var node = NodeAt(i);
-                ((RectTransform)node.transform).anchoredPosition = points[i];
-                node.Setup(level, state, data.StarsOf(level), HandmadeLevels.IsTutorial(level));
-            }
-            // Текущий узел с пузырём «Играть!» рисуем поверх соседей.
-            nodes[currentIndex].transform.SetAsLastSibling();
+            content.sizeDelta = new Vector2(content.sizeDelta.x, _height);
+            float bottom = _anchors[0].y;
+            float top = _items[_items.Count - 1].Y + RowStep * 0.6f;
+            PlaceFromBottom(tube, bottom);
+            tube.sizeDelta = new Vector2(tube.sizeDelta.x, top - bottom);
+            float progress = HeightAt(data.highestUnlocked - 1);
+            tubeFill.sizeDelta = new Vector2(tubeFill.sizeDelta.x, Mathf.Max(0f, progress - bottom));
+            PlaceFromBottom(clouds, top);
 
             Canvas.ForceUpdateCanvases();
             float viewport = scroll.viewport.rect.height;
-            float target = height - EdgePadding - (Rise(first + currentIndex) - Rise(first)) - viewport * CurrentAt;
-            float range = Mathf.Max(1f, height - viewport);
-            scroll.verticalNormalizedPosition = 1f - Mathf.Clamp01(target / range);
+            float offset = _height - progress - viewport * (1f - CurrentAt);
+            scroll.verticalNormalizedPosition = 1f - Mathf.Clamp01(offset / Mathf.Max(1f, _height - viewport));
+            RefreshVisible();
         }
 
-        // Фаза считается от номера уровня, а не от начала главы: 24-й всегда слева, как в макете.
-        static int PatternIndex(int level) => level % Pattern.Length;
-
-        static float Rise(int level) => (level / Pattern.Length * PatternRise + Pattern[PatternIndex(level)].y) * Pt;
-
-        LevelNode NodeAt(int index)
+        void Layout(int lastChapter)
         {
-            while (nodes.Count <= index)
+            _items.Clear();
+            _anchors.Clear();
+            float y = BottomPadding + CardHeight * 0.5f;
+            for (int chapter = 1; chapter <= lastChapter; chapter++)
             {
-                var node = Instantiate(nodes[0], content);
-                node.name = "Level Node " + (nodes.Count + 1);
-                if (Application.isPlaying)
-                    node.Pressed += OnNodePressed;
-                nodes.Add(node);
+                int first = LevelSchedule.ChapterStart(chapter);
+                int last = LevelPlan.ChapterEnd(chapter);
+                _items.Add(new Item { IsCard = true, Chapter = chapter, Level = first, Y = y });
+                _anchors.Add(new Vector2(first - 1, y));
+                y += CardHeight * 0.5f + RowStep * 0.7f;
+                for (int level = first; level <= last; level++)
+                {
+                    if (!Journey.IsMilestone(level))
+                        continue;
+                    _items.Add(new Item { Chapter = chapter, Level = level, Y = y });
+                    _anchors.Add(new Vector2(level, y));
+                    y += RowStep;
+                }
+                y += CardHeight * 0.5f - RowStep * 0.3f;
             }
-            var result = nodes[index];
-            result.gameObject.SetActive(true);
-            result.transform.SetAsLastSibling();
-            return result;
+            _height = _items[_items.Count - 1].Y + RowStep * 0.6f + CloudsHeight;
         }
 
-        Image DotAt(int index)
+        float HeightAt(int doneLevels)
         {
-            while (dots.Count <= index)
+            if (doneLevels <= _anchors[0].x)
+                return _anchors[0].y;
+            for (int i = 1; i < _anchors.Count; i++)
             {
-                var extra = Instantiate(dots[0], content);
-                extra.name = "Path Dot " + (dots.Count + 1);
-                dots.Add(extra);
+                if (doneLevels > _anchors[i].x)
+                    continue;
+                var from = _anchors[i - 1];
+                var to = _anchors[i];
+                return Mathf.Lerp(from.y, to.y, (doneLevels - from.x) / Mathf.Max(1f, to.x - from.x));
             }
-            var dot = dots[index];
-            dot.gameObject.SetActive(true);
-            dot.transform.SetAsFirstSibling();
-            return dot;
+            return _anchors[_anchors.Count - 1].y;
         }
 
-        void OnNodePressed(int level)
+        void PlaceFromBottom(RectTransform rect, float y) =>
+            rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, y - _height);
+
+        void RefreshVisible()
         {
-            if (level > PlayerData.Current.highestUnlocked)
-            {
-                toast.ShowKey("toast_level_locked", 1.2f);
+            if (_items.Count == 0)
                 return;
+            float viewport = scroll.viewport.rect.height;
+            // content прибит к верху и растёт вниз; переводим видимое окно в высоту от низа
+            float top = _height - content.anchoredPosition.y + VisibleMargin;
+            float bottom = top - viewport - VisibleMargin * 2f;
+            var data = PlayerData.Current;
+            int current = LevelPlan.ChapterOf(data.highestUnlocked);
+
+            for (int i = 0; i < _items.Count; i++)
+            {
+                var item = _items[i];
+                bool visible = item.Y > bottom - CardHeight && item.Y < top + CardHeight;
+                bool shown = _shown.TryGetValue(i, out var view);
+                if (visible == shown)
+                    continue;
+                if (!visible)
+                {
+                    Release(view);
+                    _shown.Remove(i);
+                    continue;
+                }
+
+                if (item.IsCard)
+                {
+                    var card = _freeCards.Count > 0 ? _freeCards.Pop() : Instantiate(cardTemplate, cardsLayer);
+                    var state = item.Chapter < current ? JourneyChapter.State.Done
+                        : item.Chapter == current ? JourneyChapter.State.Current : JourneyChapter.State.Locked;
+                    card.Bind(item.Chapter, item.Level, LevelPlan.ChapterEnd(item.Chapter), state);
+                    view = card;
+                }
+                else
+                {
+                    var row = _freeRows.Count > 0 ? _freeRows.Pop() : NewRow();
+                    BindRow(row, item.Level);
+                    view = row;
+                }
+                view.gameObject.SetActive(true);
+                PlaceFromBottom((RectTransform)view.transform, item.Y);
+                _shown[i] = view;
             }
-            Router.PlayLevel(level);
+        }
+
+        JourneyRow NewRow()
+        {
+            var row = Instantiate(rowTemplate, rowsLayer);
+            row.Pressed += OnRowPressed;
+            return row;
+        }
+
+        static void BindRow(JourneyRow row, int level)
+        {
+            var data = PlayerData.Current;
+            row.Bind(level, Journey.StateOf(data, level), Journey.RewardOf(level), Journey.IsChapterEnd(level));
+        }
+
+        void Release(Component view)
+        {
+            view.gameObject.SetActive(false);
+            if (view is JourneyRow row)
+                _freeRows.Push(row);
+            else
+                _freeCards.Push((JourneyChapter)view);
+        }
+
+        void ReleaseAll()
+        {
+            foreach (var view in _shown.Values)
+                Release(view);
+            _shown.Clear();
+        }
+
+        void OnRowPressed(JourneyRow row)
+        {
+            if (Journey.StateOf(PlayerData.Current, row.Level) == Journey.State.Ahead)
+                toast.Show(Loc.Format("toast_journey_ahead", row.Level));
         }
     }
 }

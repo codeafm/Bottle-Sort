@@ -114,7 +114,7 @@ namespace BottleSort.UI
         void SwitchTab(bool bottles)
         {
             _bottlesTab = bottles;
-            var on = (UiColors.Hex("#35C7FF"), UiColors.Hex("#0870E8"));
+            var on = (UiColors.Hex("#B48CFF"), UiColors.Hex("#5A2BC7"));
             var off = (Color.clear, Color.clear);
             bottlesTabBackground.SetColors(bottles ? on.Item1 : off.Item1, bottles ? on.Item2 : off.Item2);
             themesTabBackground.SetColors(bottles ? off.Item1 : on.Item1, bottles ? off.Item2 : on.Item2);

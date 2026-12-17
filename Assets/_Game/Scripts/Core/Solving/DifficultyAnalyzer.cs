@@ -134,7 +134,7 @@ namespace BottleSort.Core
                 {
                     var next = state.Clone();
                     next.Apply(move);
-                    if (!next.IsWon && Solver.IsDeadEnd(next, deadCheckStates))
+                    if (next.IsLost || (!next.IsWon && Solver.IsDeadEnd(next, deadCheckStates)))
                         return true;
                 }
                 state.Apply(solution[step]);
@@ -236,6 +236,9 @@ namespace BottleSort.Core
 
                     var next = state.Clone();
                     next.Apply(move);
+                    // Бомба кончилась на этом ходу: такой ход — проигрыш, его не делают.
+                    if (next.IsLost)
+                        continue;
                     var key = PositionKey.Of(codec, next);
                     if (visited.Contains(key))
                         continue;

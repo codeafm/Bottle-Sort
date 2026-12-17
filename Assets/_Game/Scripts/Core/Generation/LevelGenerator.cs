@@ -54,6 +54,9 @@ namespace BottleSort.Core
             {
                 var rng = new Rng(Seeds.ForCandidate(seed, k));
                 var state = BuildCandidate(spec, rng);
+                // Собранная бутылка на старте не годится даже в запасные.
+                if (state.CompletedCount > 0)
+                    continue;
                 bool passes = PassesLayoutFilters(spec, state);
                 if (!passes && fallback != null)
                     continue;
@@ -128,6 +131,8 @@ namespace BottleSort.Core
             var solve = Solver.Solve(state, spec.Solver);
             if (!solve.IsSolved || solve.Length == 0)
                 return null;
+            if (spec.Bombs.Count > 0 && !PlaceBombs(spec, state, solve.Moves))
+                return null;
 
             if (passes)
                 passes = FeaturesMatter(spec, state, solve) && (spec.MaxPar <= 0 || solve.Length <= spec.MaxPar);
@@ -154,6 +159,48 @@ namespace BottleSort.Core
             return level;
         }
 
+        // Бомбы ставятся на бутылки, которые найденное решение собирает, с запасом ходов сверх этого.
+        // Решение остаётся допустимым и кратчайшим: бомбы только отнимают варианты.
+        private static bool PlaceBombs(LevelSpec spec, LevelState state, List<Move> solution)
+        {
+            var completedAt = new int[state.BottleCount];
+            var replay = state.Clone();
+            for (int step = 0; step < solution.Count; step++)
+            {
+                replay.Apply(solution[step]);
+                for (int b = 0; b < replay.BottleCount; b++)
+                    if (completedAt[b] == 0 && replay[b].IsCompleted(replay.Unit))
+                        completedAt[b] = step + 1;
+            }
+
+            var candidates = new List<int>();
+            for (int b = 0; b < state.BottleCount; b++)
+            {
+                var bottle = state[b];
+                if (completedAt[b] > 0 && completedAt[b] < StateCodec.MaxFuse && bottle.Recipe == null
+                    && bottle.Capacity == state.Unit && bottle.ClothLeft == 0 && !bottle.IsSealed)
+                    candidates.Add(b);
+            }
+            if (candidates.Count < spec.Bombs.Count)
+                return false;
+            candidates.Sort((a, b) => completedAt[a] != completedAt[b] ? completedAt[a].CompareTo(completedAt[b]) : a.CompareTo(b));
+
+            for (int i = 0; i < spec.Bombs.Count; i++)
+            {
+                var bomb = spec.Bombs[i];
+                int pick = bomb.Early ? 0 : Math.Min(candidates.Count - 1, candidates.Count / 2);
+                int bottle = candidates[pick];
+                candidates.RemoveAt(pick);
+                int at = completedAt[bottle];
+                state[bottle].Fuse = Math.Min(StateCodec.MaxFuse, at + Math.Max(bomb.MinSlack, (int)Math.Ceiling(bomb.Slack * at)));
+            }
+
+            var check = state.Clone();
+            foreach (var move in solution)
+                check.Apply(move);
+            return check.IsWon && !check.IsLost;
+        }
+
         public static int MoveLimitFor(LevelSpec spec, int par)
         {
             // Лимит не строже порога 2★ (§4), поэтому любая победа с лимитом — минимум две звезды.
@@ -175,8 +222,8 @@ namespace BottleSort.Core
             if (spec.RescueRecipeColors < 0 || spec.RescueRecipeColors > Math.Min(2, spec.Colors))
                 throw new ArgumentException("Rescue recipe takes one or two colors");
 
-            int onFull = spec.Pipettes + (spec.HourglassFlips > 0 ? 1 : 0) + spec.Cloths.Count;
-            int onEmpty = 0;
+            int onFull = spec.Pipettes + (spec.HourglassFlips > 0 ? 1 : 0) + spec.Cloths.Count + spec.Stones.Count + spec.Chains;
+            int onEmpty = spec.Chains;
             foreach (var ice in spec.Ice)
                 if (ice.Placement == FeaturePlacement.Full) onFull++; else onEmpty++;
             foreach (var lockFeature in spec.Locks)
@@ -204,6 +251,9 @@ namespace BottleSort.Core
             public int Flips;
             public int Hidden;
             public bool HasFeature;
+            public bool Sealed;
+            public int Stones;
+            public int Chain;
         }
 
         private static LevelState BuildCandidate(LevelSpec spec, Rng rng)
@@ -242,7 +292,7 @@ namespace BottleSort.Core
             foreach (var slot in slots)
             {
                 var bottle = new Bottle(slot.Capacity, slot.Shape, slot.AcceptColor, slot.LockColor, slot.PourLimit,
-                    slot.CanPourOut, slot.Recipe);
+                    slot.CanPourOut, slot.Recipe, slot.Stones, slot.Chain);
                 foreach (byte layer in slot.Layers)
                     bottle.Push(layer);
                 bottle.FrozenTurns = slot.Frozen;
@@ -299,8 +349,16 @@ namespace BottleSort.Core
 
         private static void PlaceFeatures(LevelSpec spec, List<Slot> slots, List<byte> colors, Rng rng)
         {
+            // Камни первыми: они меняют нижние слои, а цветной замок потом выбирает ключ по слоям.
+            foreach (var stone in spec.Stones)
+                PlaceStones(slots, TakeSlot(slots, FeaturePlacement.Full, rng), Math.Min(stone.Layers, spec.Unit - 1));
+
             foreach (var ice in spec.Ice)
-                TakeSlot(slots, ice.Placement, rng).Frozen = ice.Turns;
+            {
+                var slot = TakeSlot(slots, ice.Placement, rng);
+                slot.Frozen = ice.Turns;
+                slot.Sealed = ice.Plaster;
+            }
 
             foreach (var lockFeature in spec.Locks)
             {
@@ -308,6 +366,7 @@ namespace BottleSort.Core
                 slot.Locked = true;
                 if (lockFeature.Colored)
                     slot.LockColor = PickLockColor(slot, colors, rng);
+                slot.Sealed = lockFeature.Cocoon;
             }
 
             foreach (var cloth in spec.Cloths)
@@ -329,9 +388,17 @@ namespace BottleSort.Core
                 slot.Flips = spec.HourglassFlips;
             }
 
+            // Цепь — полная бутылка и пустая: две полных не собрать никогда, а пустую собирают доливом, и цепь рвётся.
+            for (int chain = 1; chain <= spec.Chains; chain++)
+            {
+                TakeSlot(slots, FeaturePlacement.Full, rng).Chain = chain;
+                TakeSlot(slots, FeaturePlacement.Empty, rng).Chain = chain;
+            }
+
             if (spec.HiddenLayers > 0 && spec.HiddenBottles != 0)
             {
-                var full = slots.FindAll(s => s.Layers.Count > 0);
+                // Камни всегда на виду: под «?» не понять, где кончается камень.
+                var full = slots.FindAll(s => s.Layers.Count > 0 && s.Stones == 0);
                 rng.Shuffle(full);
                 int count = spec.HiddenBottles < 0 ? full.Count : Math.Min(spec.HiddenBottles, full.Count);
                 for (int i = 0; i < count; i++)
@@ -340,6 +407,37 @@ namespace BottleSort.Core
                     full[i].Hidden = Math.Min(layers, full[i].Layers.Count - 1);
                 }
             }
+
+            // Гипс и кокон закрывают бутылку целиком: под ними видно только верхний слой, когда они спадут.
+            // Обычный лёд и цветной замок не должны случайно закрыться целиком — иначе выглядят как гипс или кокон.
+            foreach (var slot in slots)
+            {
+                if (slot.Sealed && slot.Layers.Count > 1)
+                    slot.Hidden = slot.Layers.Count - 1;
+                else if ((slot.Frozen > 0 || (slot.Locked && slot.LockColor != Palette.AnyColor)) && slot.Hidden >= slot.Layers.Count - 1)
+                    slot.Hidden = Math.Max(0, slot.Layers.Count - 2);
+            }
+        }
+
+        // Камни — нижние слои одного цвета. Недостающие слои этого цвета забираем у других бутылок обменом.
+        private static void PlaceStones(List<Slot> slots, Slot slot, int count)
+        {
+            byte color = slot.Layers[0];
+            for (int i = 1; i < count; i++)
+            {
+                if (slot.Layers[i] == color)
+                    continue;
+                foreach (var other in slots)
+                {
+                    int at = other == slot ? -1 : other.Layers.IndexOf(color);
+                    if (at < 0)
+                        continue;
+                    other.Layers[at] = slot.Layers[i];
+                    slot.Layers[i] = color;
+                    break;
+                }
+            }
+            slot.Stones = count;
         }
 
         // Ключ цветного замка не должен лежать под этим же замком (§5.7), иначе открыть его нечем.
@@ -375,7 +473,9 @@ namespace BottleSort.Core
             var legal = new List<Move>();
             state.GetLegalMoves(legal);
             int good = DifficultyAnalyzer.CountGoodMoves(state, legal);
-            return good >= 1 && good * 10 <= legal.Count * 4;
+            // С одной пустой ходов на старте мало, и доля хороших среди них естественно выше.
+            int share = spec.EmptyBottles == 1 ? 6 : 4;
+            return good >= 1 && good * 10 <= legal.Count * share;
         }
 
         private static int LongestRun(Bottle bottle)

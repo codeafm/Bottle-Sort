@@ -18,8 +18,13 @@ namespace BottleSort.UI
         const float SectorAngle = 60f;
         const float RaysIdleTurn = 26f;
         const float RaysSpinTurn = 6f;
-        const float BulbsIdle = 0.9f;
-        const float BulbsSpin = 0.18f;
+        // Бегущий огонёк по ободу: шаг в секундах в покое и при вращении
+        const float BulbsIdle = 0.16f;
+        const float BulbsSpin = 0.045f;
+        const float WindUpSeconds = 0.32f;
+        const float WindUpAngle = 16f;
+        const float SettleSeconds = 0.45f;
+        const float Overshoot = 5f;
         const float TickSeconds = 0.13f;
         const float TickAngle = -14f;
         const float TickSoundInterval = 0.04f;
@@ -93,7 +98,6 @@ namespace BottleSort.UI
         float _fall;
 
         public override ScreenId Id => ScreenId.Wheel;
-        public override bool IsPopup => true;
         public bool IsSpinning => _spinning;
 
         void Awake()
@@ -142,7 +146,7 @@ namespace BottleSort.UI
         void Close()
         {
             if (!_spinning && !_rewardShown)
-                Router.ClosePopup(this);
+                Router.Slide(ScreenId.Menu, 1);
         }
 
         void Refresh()
@@ -200,21 +204,27 @@ namespace BottleSort.UI
             float target = sector * SectorAngle + jitter;
             float to = from - Mathf.Repeat(from - target, 360f) - 360f * FullTurns;
             _lastDivider = DividerIndex(from);
-            Tweens.Run(wheelFace, "spin", SpinSeconds, t =>
+            // Замах назад, разгон и долгое торможение, в конце колесо чуть проскакивает и мягко возвращается
+            float back = from + WindUpAngle;
+            Tweens.Run(wheelFace, "spin", WindUpSeconds, t => Turn(Mathf.Lerp(from, back, Mathf.Sin(t * Mathf.PI * 0.5f))), Ease.Linear, () =>
+                Tweens.Run(wheelFace, "spin", SpinSeconds, t => Turn(Mathf.LerpUnclamped(back, to - Overshoot, SpinCurve.Evaluate(t))), Ease.Linear, () =>
+                    Tweens.Run(wheelFace, "spin", SettleSeconds, t => Turn(Mathf.Lerp(to - Overshoot, to, t)), Ease.OutCubic, () =>
+                    {
+                        UiFeedback.Play(UiSound.WheelStop);
+                        Tweens.Delay(this, "stop", 0.15f, Stop);
+                    })));
+        }
+
+        void Turn(float angle)
+        {
+            _angle = angle;
+            wheelFace.localRotation = Quaternion.Euler(0f, 0f, _angle);
+            int divider = DividerIndex(_angle);
+            if (divider != _lastDivider)
             {
-                _angle = Mathf.LerpUnclamped(from, to, SpinCurve.Evaluate(t));
-                wheelFace.localRotation = Quaternion.Euler(0f, 0f, _angle);
-                int divider = DividerIndex(_angle);
-                if (divider != _lastDivider)
-                {
-                    _lastDivider = divider;
-                    Tick();
-                }
-            }, Ease.Linear, () =>
-            {
-                UiFeedback.Play(UiSound.WheelStop);
-                Tweens.Delay(this, "stop", 0.15f, Stop);
-            });
+                _lastDivider = divider;
+                Tick();
+            }
         }
 
         // Разделители стоят на ±30° от центров секторов; считаем, сколько их прошло под стрелкой.
@@ -263,8 +273,11 @@ namespace BottleSort.UI
                 piece.anchoredPosition = new Vector2(piece.anchoredPosition.x, Random.Range(-_fall * 0.4f, 300f));
             }
 
+            // Карточка выигрыша должна быть поверх нижней навигации, иначе та перехватывает «Забрать».
+            transform.SetAsLastSibling();
             rewardLayer.gameObject.SetActive(true);
             rewardLayer.alpha = 0f;
+            rewardLayer.interactable = true;
             rewardLayer.blocksRaycasts = true;
             Tweens.Fade(rewardLayer, 1f, 0.2f);
             // popIn: 0.4 → 1.08 → 1 за 0.5 с.
@@ -305,38 +318,24 @@ namespace BottleSort.UI
             Refresh();
         }
 
-        // Монеты из карточки летят в счётчик меню под колесом.
+        // Колесо — отдельная вкладка, счётчика на ней нет: монеты из карточки улетают в правый верхний угол,
+        // туда, где счётчик стоит в меню.
         void FlyCoinsToCounter()
         {
-            var menu = Router.Get<MainMenuScreen>();
-            if (menu == null)
-                return;
             var layer = (RectTransform)flyingCoins[0].parent;
-            Vector2 from = layer.InverseTransformPoint(rewardCoin.transform.position);
-            Vector2 to = layer.InverseTransformPoint(menu.CoinsTarget.position);
-            for (int i = 0; i < flyingCoins.Length; i++)
+            var template = flyingCoins[0].GetComponent<Image>();
+            var corners = new Vector3[4];
+            layer.GetWorldCorners(corners);
+            var target = Vector3.Lerp(corners[2], corners[1], 0.22f) + (corners[0] - corners[1]) * 0.05f;
+            int count = flyingCoins.Length;
+            CoinFlight.Fly(layer, template, rewardCoin.transform.position, target, count, index =>
             {
-                var coin = flyingCoins[i];
-                coin.gameObject.SetActive(true);
-                coin.anchoredPosition = from;
-                var bend = new Vector2(Random.Range(-120f, 120f), Random.Range(40f, 160f));
-                bool last = i == flyingCoins.Length - 1;
-                Tweens.Run(coin, "fly", 0.6f, t =>
-                {
-                    // Квадратичная кривая с изгибом, чтобы монеты летели веером, а не по одной линии.
-                    var mid = (from + to) / 2f + bend;
-                    var a = Vector2.Lerp(from, mid, t);
-                    var b = Vector2.Lerp(mid, to, t);
-                    coin.anchoredPosition = Vector2.Lerp(a, b, t);
-                    coin.localScale = Vector3.one * Mathf.Lerp(1f, 0.6f, t);
-                }, Ease.InOutSine, () =>
-                {
-                    coin.gameObject.SetActive(false);
+                // В звуке уже звенит горсть монет, поэтому он один на всю стаю.
+                if (index == 0)
                     UiFeedback.Play(UiSound.Coin);
-                    if (last)
-                        Haptics.Light();
-                }, i * 0.06f);
-            }
+                if (index == count - 1)
+                    Haptics.Light();
+            });
         }
 
         void HideReward(bool animated)
@@ -349,7 +348,9 @@ namespace BottleSort.UI
                 Tweens.Kill(coin);
                 coin.gameObject.SetActive(false);
             }
+            rewardLayer.interactable = false;
             rewardLayer.blocksRaycasts = false;
+            BottomNav.BringToFront();
             if (animated)
                 Tweens.Fade(rewardLayer, 0f, 0.2f, Ease.OutCubic, () => rewardLayer.gameObject.SetActive(false));
             else
@@ -365,14 +366,15 @@ namespace BottleSort.UI
             _raysAngle -= 360f / (_spinning ? RaysSpinTurn : RaysIdleTurn) * dt;
             rays.localRotation = Quaternion.Euler(0f, 0f, _raysAngle);
 
-            // Лампочки мигают через одну: steps(1), первая половина периода горит группа A.
-            float period = _spinning ? BulbsSpin : BulbsIdle;
-            _bulbTime = Mathf.Repeat(_bulbTime + dt, period);
-            bool groupA = _bulbTime < period / 2f;
+            // По ободу бежит огонёк: горит каждая третья лампочка, на выигрыше все мигают разом
+            float step = _spinning ? BulbsSpin : BulbsIdle;
+            _bulbTime += dt;
+            int phase = Mathf.FloorToInt(_bulbTime / step);
+            bool flashing = winHighlight.gameObject.activeSelf;
             for (int i = 0; i < bulbs.Length; i++)
             {
-                bool on = (i % 2 == 0) == groupA;
-                bulbs[i].color = on ? UiColors.Hex("#FFF6C8") : UiColors.Hex("#8A6A2A");
+                bool on = flashing ? phase % 2 == 0 : (i + phase) % 3 == 0;
+                bulbs[i].color = on ? UiColors.Hex("#FFF8D6") : UiColors.Hex("#5A2E0C", 0.82f);
                 bulbGlows[i].SetActive(on);
             }
 

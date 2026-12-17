@@ -96,7 +96,7 @@ namespace BottleSort.UI.Tests
 
             Click(Game.transform, "Content/Home/Face");
             yield return WaitScreen(ScreenId.Menu, 5f, "menu again");
-            Click(FindRouter().Current.transform, "Content/RoundButtons/Levels");
+            Click(Object.FindAnyObjectByType<BottomNav>().transform, "Tabs/Levels");
             yield return WaitScreen(ScreenId.Levels, 3f, "levels");
             yield return new WaitForSecondsRealtime(0.5f);
             yield return Capture("ui_levels");

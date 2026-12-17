@@ -11,6 +11,35 @@ menu_shop	Магазин	Shop
 menu_gift	Подарок	Gift
 menu_bonus	Бонус	Bonus
 menu_luck	Удача	Lucky spin
+menu_home	Главная	Home
+menu_rating	Рейтинг	Rating
+profile_title	Профиль	Profile
+profile_name_hint	Нажми на аватар, чтобы изменить	Tap the avatar to change it
+profile_edit_title	Редактировать профиль	Edit profile
+profile_tab_avatar	Аватар	Avatar
+profile_tab_frame	Рамка	Frame
+profile_tab_name	Имя	Name
+profile_save	Сохранить	Save
+profile_name_rule	До 16 букв, видно в рейтинге	Up to 16 letters, shown in the rating
+profile_stats	Статистика	Statistics
+profile_avatars	Аватар	Avatar
+profile_frames	Рамка	Frame
+profile_no_avatars	Скоро здесь появятся новые аватары	New avatars are coming soon
+profile_frame_level	ур. {0}	lv. {0}
+stat_levels	Уровней пройдено	Levels passed
+stat_stars	Звёзд собрано	Stars collected
+stat_perfect	Уровней на 3 звезды	3-star levels
+stat_coins	Монет заработано	Coins earned
+stat_chests	Сундуков открыто	Chests opened
+stat_bottles	Бутылок в коллекции	Bottles collected
+rating_title	Рейтинг	Rating
+rating_opens_at	Таблица лидеров откроется на уровне {0}	The leaderboard opens at level {0}
+rating_soon	Таблица лидеров скоро появится	The leaderboard is coming soon
+rating_subtitle	Соревнуйся с игроками по звёздам	Compete with other players for stars
+rating_loading	Загружаем рейтинг…	Loading the rating…
+rating_world	Весь мир	World
+rating_country	Моя страна	My country
+rating_offline	Рейтинг пока недоступен. Проверь интернет	The rating is unavailable. Check your connection
 toast_soon	Скоро!	Coming soon!
 hud_level	УРОВЕНЬ	LEVEL
 hud_moves	ХОДЫ	MOVES
@@ -42,6 +71,10 @@ toast_unlocked	Замок открыт!	Lock opened!
 toast_thawed	Лёд растаял!	The ice melted!
 toast_locked	Закрыто — собери любой цвет	Locked — sort any color first
 toast_frozen	Лёд: осталось ходов — {0}	Ice: moves left — {0}
+toast_chained	На цепи — собери одну из скованных бутылок	Chained — sort one of the chained bottles first
+toast_chain_broken	Цепь порвалась!	The chain broke!
+toast_defused	Бомба обезврежена!	Bomb defused!
+toast_bomb_exploded	Бомба взорвалась	The bomb went off
 toast_covered	Под тканью — собери ещё бутылок: {0}	Under the cloth — sort {0} more
 toast_uncovered	Ткань слетела!	The cloth is off!
 toast_out_of_moves	Ходы закончились — начни заново	Out of moves — try again
@@ -59,6 +92,7 @@ err_color	Сюда нельзя: сверху другой цвет	Can't pour h
 err_tint	Эта бутылка принимает только свой цвет	This bottle takes only its own color
 err_locked	Бутылка заперта	The bottle is locked
 err_frozen	Бутылка во льду	The bottle is frozen
+err_chained	Бутылка на цепи	The bottle is chained
 err_covered	Бутылка под тканью	The bottle is under a cloth
 feature_new	НОВОЕ	NEW
 feature_ok	Понятно	Got it
@@ -75,13 +109,23 @@ feature_tint_rule	Цветная бутылка принимает только 
 feature_cloth	Ткань	Cloth
 feature_cloth_rule	Бутылку накрыли тканью — её не видно и трогать нельзя. Собери столько бутылок, сколько написано, и ткань сдёрнут.	The bottle is covered with a cloth — you can't see or touch it. Sort as many bottles as the number shows and the cloth comes off.
 feature_pipette	Пипетка	Pipette
-feature_pipette_rule	Из бутылки с пипеткой льётся только один слой за ход.	A bottle with a pipette pours only one layer per move.
+feature_pipette_rule	Из бутылки с пипеткой льётся только один слой за ход, а ходов на уровне ограничено.	A bottle with a pipette pours only one layer per move, and moves are limited.
+feature_plaster	Гипс	Plaster
+feature_plaster_rule	Бутылку залили гипсом: её не видно и трогать нельзя. Гипс трескается с каждым ходом — число показывает, сколько ещё.	The bottle is sealed in plaster: you can't see or touch it. It cracks with every move — the number shows how many are left.
+feature_cocoon	Цветной кокон	Color cocoon
+feature_cocoon_rule	Кокон откроется, когда соберёшь бутылку цвета со значка.	The cocoon opens once you sort a bottle of the color on its badge.
 feature_hourglass	Песочные часы	Hourglass
 feature_hourglass_rule	Часы можно перевернуть: слои встанут в обратном порядке.	You can flip the hourglass: the layers turn upside down.
 feature_five_layers	Пять слоёв	Five layers
 feature_five_layers_rule	Теперь в каждой бутылке по пять слоёв одного цвета.	Now every color has five layers.
 feature_move_limit	Лимит ходов	Move limit
 feature_move_limit_rule	Ходов ограниченное число — следи за счётчиком.	Moves are limited — keep an eye on the counter.
+feature_stone	Кристаллы	Crystals
+feature_stone_rule	На дне застыли цветные кристаллы — их не вылить. Налей сверху тот же цвет до верха, и бутылка собрана.	Colored crystals are stuck at the bottom and can't be poured out. Fill the bottle to the top with the same color to sort it.
+feature_chain	Цепь	Chain
+feature_chain_rule	Из скованных цепью бутылок выливать нельзя, наливать можно. Собери одну из них — и цепь порвётся.	Chained bottles can't be poured out, only filled. Sort one of them and the chain breaks.
+feature_bomb	Бомба	Bomb
+feature_bomb_rule	Собери бутылку с бомбой, пока не кончились ходы на запале, иначе она взорвётся.	Sort the bottle with the bomb before its fuse runs out, or it blows up.
 tut1_take	Нажми на бутылку, чтобы взять из неё воду	Tap a bottle to pick up its water
 tut1_pick_empty	Теперь нажми на пустую бутылку	Now tap the empty bottle
 tut1_step2	Синий перелился весь сразу. Теперь налей красный на красный	All the blue moved at once. Now pour red onto red
@@ -115,6 +159,13 @@ map_title	Уровни	Levels
 map_chapter	ГЛАВА {0} · УРОВНИ {1}–{2}	CHAPTER {0} · LEVELS {1}–{2}
 map_play	Играть!	Play!
 map_tutorial	Обучение	Tutorial
+map_journey	Путешествие	Journey
+map_level	Уровень	Level
+map_range	Уровни {0}–{1}	Levels {0}–{1}
+map_more	Играй дальше — откроются новые главы и награды	Keep playing to unlock new chapters and rewards
+toast_journey_ahead	Пройди уровень {0}, чтобы забрать награду	Beat level {0} to claim this reward
+journey_reward_title	Награды пути	Journey rewards
+journey_reward_text	Путешествие продолжается!	The journey goes on!
 shop_title	Магазин	Shop
 shop_tab_bottles	Бутылки	Bottles
 shop_tab_themes	Фоны	Backgrounds
@@ -142,12 +193,30 @@ theme_teal	Лагуна	Lagoon
 theme_rose	Роза	Rose
 theme_emerald	Изумруд	Emerald
 theme_amber	Янтарь	Amber
+hud_moves_left	Ходов: {0}	Moves: {0}
 settings_title	Настройки	Settings
 settings_music	Музыка	Music
 settings_sounds	Звуки	Sounds
 settings_vibration	Вибрация	Vibration
 settings_notifications	Уведомления	Notifications
 settings_language	Язык	Language
+settings_save_progress	Сохраните ваш прогресс	Save your progress
+settings_apple	Войти через Apple	Sign in with Apple
+settings_google	Войти через Google	Sign in with Google
+settings_gc_sign_in	Войти через Game Center	Sign in with Game Center
+settings_gc_signed	Game Center: {0}	Game Center: {0}
+settings_gc_open_settings	Войдите в Game Center в Настройках iPhone	Sign in to Game Center in iPhone Settings
+settings_cloud_synced	Прогресс сохранён в облаке	Progress saved to the cloud
+settings_cloud_syncing	Сохраняем прогресс в облако…	Saving progress to the cloud…
+settings_cloud_error	Не удалось войти. Попробуйте позже	Could not sign in. Try again later
+settings_pg_sign_in	Войти через Google	Sign in with Google
+settings_pg_signed	Google: {0}	Google: {0}
+settings_sign_out	Выйти	Sign out
+settings_signed_out	Вы вышли. Прогресс остался на телефоне	Signed out. Progress stays on this phone
+settings_privacy	Политика конфиденциальности	Privacy policy
+settings_version	Версия {0}	Version {0}
+settings_login_soon	Вход появится в следующем обновлении	Sign-in is coming in the next update
+settings_haptics	Вибрация	Haptics
 lang_ru	Русский	Русский
 lang_en	English	English
 color_0	красный	red
@@ -187,9 +256,14 @@ chapter_22	Чернильная ночь	Ink Night
 chapter_23	Северное сияние	Northern Lights
 chapter_24	Рубиновый закат	Ruby Sunset
 chapter_25	Хрустальный океан	Crystal Ocean
+chapter_26	Каменный сад	Stone Garden
+chapter_27	Железные звенья	Iron Links
+chapter_28	Фитиль и искра	Fuse and Spark
+chapter_29	Грозовой перевал	Storm Pass
+chapter_30	Вершина мастера	Master's Summit
 daily_gift_title	Подарок дня	Daily gift
 daily_gift_text	Заходи каждый день — подарок ждёт	Come back every day for a new one
-toast_gift_taken	Сегодняшний подарок уже у тебя. Завтра будет новый!	You already got today's gift. Come back tomorrow!
+toast_gift_taken	Подарок уже получен. Завтра — новый!	Gift already taken. New one tomorrow!
 calendar_title	Бонус недели	Weekly bonus
 calendar_text	Награда растёт с каждым днём	The reward grows every day
 calendar_day	День {0}	Day {0}
@@ -208,6 +282,9 @@ chest_chapter_text	Сундук главы	Chapter chest
 chest_stars_title	Сундук за звёзды	Star chest
 chest_stars_text	Ещё 30 звёзд собрано	30 more stars collected
 chest_ok	Отлично	Great
+chest_tap_to_open	Нажми, чтобы открыть	Tap to open
+menu_chest	Сундук	Chest
+toast_chest_left	Ещё {0} ★ до сундука	{0} more ★ to the chest
 notify_channel	Напоминания	Reminders
 notify_channel_text	Раз в день о подарке и новых уровнях	Once a day about gifts and new levels
 notify_title_1	Подарок ждёт!	Your gift is waiting!
@@ -237,9 +314,31 @@ lose_restart	Заново	Restart
 deadend_title	Ходов нет	No moves left
 deadend_text	Возьми ещё бутылку и играй дальше	Take one more bottle and keep going
 deadend_text_restart	Отмени ход или начни заново	Undo a move or start over
+bomb_title	Бомба взорвалась	The bomb went off
+bomb_text	Отмени ход или начни заново	Undo a move or start over
 deadend_bottle_ad	+1 бутылка	+1 bottle
 deadend_undo	Отменить ход	Undo the move
 toast_extra_moves	+{0} ходов!	+{0} moves!
 toast_reward_ad_failed	Реклама не загрузилась или не досмотрена. Попробуй ещё раз	The ad didn't load or wasn't finished. Try again
 toast_ad_loading	Реклама загружается, попробуй через пару секунд	The ad is loading, try again in a couple of seconds
 ad_loading_short	Загружается…	Loading…
+offline_title	Нет подключения к интернету	No internet connection
+offline_text	Для игры нужен интернет. Включите Wi‑Fi или мобильные данные.	The game needs the internet. Turn on Wi‑Fi or mobile data.
+offline_retry	Повторить	Retry
+offline_checking	Проверяем…	Checking…
+toast_hint_thinking	Ищу лучший ход…	Looking for the best move…
+room_title	Игровая комната	Game room
+room_game_cups	Три кубка	Three cups
+room_game_chests	Сундучки	Chests
+room_game_drop	Капля	Drop
+room_game_pairs	Пары	Pairs
+room_rule_cups	Запомни, под каким кубком капля	Watch which cup hides the drop
+room_rule_chests	Выбери один сундук	Pick one chest
+room_rule_drop	Капля падает сама, края дороже	The drop falls by itself, edges pay more
+room_rule_pairs	Открой пары, ошибиться можно 3 раза	Find the pairs, 3 mistakes allowed
+room_mistakes	Ошибки: {0} из {1}	Mistakes: {0} of {1}
+room_play	Играть · {0}	Play · {0}
+room_again	Ещё раз · {0}	Again · {0}
+room_result_win	Выигрыш!	You win!
+room_result_small	Утешительный приз	Consolation prize
+room_result_none	В этот раз пусто	Nothing this time

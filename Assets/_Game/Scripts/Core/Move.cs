@@ -56,7 +56,9 @@ namespace BottleSort.Core
         TargetRejectsColor,
         NoFlipsLeft,
         // На строгом обучающем уровне можно делать только показанный ход.
-        NotRecommended
+        NotRecommended,
+        // Бутылка на цепи: из неё не выливают, пока одна из пары не собрана.
+        SourceChained
     }
 
     // Что случилось после хода: этого хватает, чтобы проиграть анимацию и показать тосты.
@@ -70,6 +72,9 @@ namespace BottleSort.Core
         public bool ThawedAny;
         public bool RevealedAny;
         public bool UncoveredAny;
+        public bool DefusedAny;
+        // Бомба взорвалась на этом ходу — уровень проигран.
+        public bool Exploded;
         public bool Won;
     }
 }

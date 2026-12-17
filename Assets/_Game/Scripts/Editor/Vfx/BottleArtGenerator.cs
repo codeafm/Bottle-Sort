@@ -60,10 +60,11 @@ namespace BottleSort.Editor.Vfx
             new ShapeDef
             {
                 Id = BottleShapeIds.Classic,
-                Outer = "M30 26 V36 Q30 46 20 52 Q16 55 16 64 V206 Q16 230 40 230 H60 Q84 230 84 206 V64 Q84 55 80 52 Q70 46 70 36 V26 Z",
-                Inner = "M34 28 V36 Q34 49 24 55 Q20 58 20 66 V206 Q20 226 40 226 H60 Q80 226 80 206 V66 Q80 58 76 55 Q66 49 66 36 V28 Z",
-                Cap = "M26 12 H74 Q79 12 79 17 V23 Q79 28 74 28 H26 Q21 28 21 23 V17 Q21 12 26 12 Z", CapType = "glass",
-                Top = 66, Bottom = 226, Hl1 = "M25 72 V204", Hl2 = "M76 76 V114", Hl3 = "M37 30 V42", Mouth = new Vector2(50, 12)
+                // Флакон как на видео заказчика: круглые плечи, короткое горло с толстым кольцом
+                Outer = "M36 22 V34 C36 41 16 40 16 56 V212 Q16 230 34 230 H66 Q84 230 84 212 V56 C84 40 64 41 64 34 V22 Z",
+                Inner = "M39.5 24 V34 C39.5 43.5 19.5 43 19.5 58 V211 Q19.5 226.5 35 226.5 H65 Q80.5 226.5 80.5 211 V58 C80.5 43 60.5 43.5 60.5 34 V24 Z",
+                Cap = "M34 12 H66 Q70 12 70 16 V20 Q70 24 66 24 H34 Q30 24 30 20 V16 Q30 12 34 12 Z", CapType = "glass",
+                Top = 58, Bottom = 226, Hl1 = "M25 64 V206", Hl2 = "M75 74 V120", Hl3 = "M42 26 V36", Mouth = new Vector2(50, 12)
             },
             new ShapeDef
             {
@@ -127,21 +128,23 @@ namespace BottleSort.Editor.Vfx
 
         const string IceCracks = "M30 90 L42 104 L36 118 M70 120 L58 136 L66 150 M28 170 L44 182 M74 190 L60 204 M46 60 L54 74";
 
+        // Прозрачное стекло с синим контуром: сквозь пустую бутылку виден фон, к стенкам лёгкая голубизна
         static readonly (float, Color)[] GlassFill =
         {
-            (0f, Raster.Hex("#E6F5FF", 0.34f)), (0.16f, Raster.Hex("#E6F5FF", 0.12f)), (0.5f, Raster.Hex("#E6F5FF", 0.04f)),
-            (0.84f, Raster.Hex("#E6F5FF", 0.1f)), (1f, Raster.Hex("#E6F5FF", 0.3f))
+            (0f, Raster.Hex("#7FB8F0", 0.26f)), (0.14f, Raster.Hex("#7FB8F0", 0.08f)), (0.5f, Raster.Hex("#7FB8F0", 0.03f)),
+            (0.86f, Raster.Hex("#7FB8F0", 0.08f)), (1f, Raster.Hex("#7FB8F0", 0.24f))
         };
+
+        static readonly Color GlassEdge = Raster.Hex("#4FA0EE");
 
         static readonly (float, Color)[] RimFill =
         {
-            (0f, Raster.Hex("#BFE3FF", 0.75f)), (0.45f, Raster.Hex("#FFFFFF", 0.85f)), (1f, Raster.Hex("#8FC3EE", 0.7f))
+            (0f, Raster.Hex("#7FB8F0", 0.35f)), (0.4f, Raster.Hex("#CFE6FF", 0.55f)), (1f, Raster.Hex("#7FB8F0", 0.3f))
         };
 
-        // В макете толстое донце просто белое; с лёгким градиентом оно читается как стекло, а не как пластик
         static readonly (float, Color)[] ThickFill =
         {
-            (0f, Raster.Hex("#D6ECFF", 0.95f)), (0.45f, Raster.Hex("#FFFFFF")), (1f, Raster.Hex("#B8DBF5", 0.95f))
+            (0f, Raster.Hex("#7FB8F0", 0.4f)), (0.45f, Raster.Hex("#CFE6FF", 0.6f)), (1f, Raster.Hex("#7FB8F0", 0.4f))
         };
 
         static readonly (float, Color)[] CorkFill =
@@ -161,7 +164,7 @@ namespace BottleSort.Editor.Vfx
             foreach (var dir in new[] { BottlesDir, EffectsDir, MaterialsDir, ResourcesDir, FiguresDir, FigureAssetsDir })
                 Directory.CreateDirectory(dir);
 
-            var shapeFiles = new List<(ShapeDef def, Rect outline, float[] widths)>();
+            var shapeFiles = new List<(ShapeDef def, Rect outline, float[] widths, LiquidRows rows)>();
             foreach (var def in Shapes)
                 shapeFiles.Add(DrawBottle(def));
             shapeFiles.Add(DrawBottle(RoundFlask));
@@ -179,7 +182,7 @@ namespace BottleSort.Editor.Vfx
             DrawConfetti(EffectsDir + "/confetti.png");
             AssetDatabase.Refresh();
 
-            foreach (var (def, _, _) in shapeFiles)
+            foreach (var (def, _, _, _) in shapeFiles)
             {
                 ImportBottleTexture($"{BottlesDir}/{def.Id}_back.png", true);
                 ImportBottleTexture($"{BottlesDir}/{def.Id}_front.png", true);
@@ -217,7 +220,7 @@ namespace BottleSort.Editor.Vfx
             AssignCatSprites(art);
 
             var shapes = new List<BottleShapeArt>();
-            foreach (var (def, outline, widths) in shapeFiles)
+            foreach (var (def, outline, widths, rows) in shapeFiles)
             {
                 shapes.Add(new BottleShapeArt
                 {
@@ -232,7 +235,10 @@ namespace BottleSort.Editor.Vfx
                     liquidSpan = def.ToneSpan,
                     layerWidths = widths,
                     layerWidthPower = Mathf.Max(def.WidthPower, 0f),
-                    neckTone = def.NeckTone
+                    neckTone = def.NeckTone,
+                    rowsTop = rows.Top,
+                    rowLeft = rows.Left,
+                    rowRight = rows.Right
                 });
             }
             art.shapes = shapes.ToArray();
@@ -276,7 +282,7 @@ namespace BottleSort.Editor.Vfx
             return art;
         }
 
-        static (ShapeDef, Rect, float[]) DrawBottle(ShapeDef def)
+        static (ShapeDef, Rect, float[], LiquidRows) DrawBottle(ShapeDef def)
         {
             var area = BottleGeometry.TextureArea;
             int width = Mathf.RoundToInt(area.width * BottleScale), height = Mathf.RoundToInt(area.height * BottleScale);
@@ -296,7 +302,7 @@ namespace BottleSort.Editor.Vfx
             if (!deco.IsEmpty)
             {
                 back.Paint(back.Fill(deco), BoxGradient(deco, GlassFill));
-                back.Paint(back.Stroke(deco, 2f), Raster.Hex("#E1F2FF"), 0.92f);
+                back.Paint(back.Stroke(deco, 2f), GlassEdge, 0.92f);
             }
             var body = back.Fill(outer);
             back.Paint(body, BoxGradient(outer, GlassFill));
@@ -305,16 +311,18 @@ namespace BottleSort.Editor.Vfx
             var liquidRaster = NewRaster();
             var liquid = liquidRaster.Fill(inner);
             var widths = def.WidthPower >= 0f ? LiquidWidths(liquidRaster, liquid, def.Top, def.Bottom) : null;
+            var rows = LiquidRowsOf(liquidRaster, liquid, inner.Bounds.yMin, def.Bottom);
 
             var front = NewRaster();
-            front.Paint(front.Stroke(inner, 1.4f), Color.white, 0.35f);
-            front.Paint(front.Stroke(outer, 2.6f), Raster.Hex("#DCEBFA"), 0.8f);
+            front.Paint(front.Stroke(inner, 1.4f), Raster.Hex("#2A5FA8"), 0.55f);
+            front.Paint(front.Stroke(outer, 2.4f), GlassEdge, 0.95f);
             if (!string.IsNullOrEmpty(def.Ticks))
                 front.Paint(front.Stroke(SvgPath.Parse(def.Ticks), 1.4f), Color.white, 0.55f);
-            // Блики мягкие, чтобы не выглядели белыми пятнами
-            front.Paint(front.Stroke(SvgPath.Parse(def.Hl1), 5f, 2.2f), Color.white, 0.5f);
-            front.Paint(front.Stroke(SvgPath.Parse(def.Hl2), 2.2f, 1.2f), Color.white, 0.28f);
-            front.Paint(front.Stroke(SvgPath.Parse(def.Hl3), 2f, 1f), Color.white, 0.45f);
+            // Глянец мягкий: широкая полоса слева и тонкая справа, жидкость под ними не белеет
+            front.Paint(front.Stroke(SvgPath.Parse(def.Hl1), 10f, 4f), Color.white, 0.16f);
+            front.Paint(front.Stroke(SvgPath.Parse(def.Hl1), 3.2f, 1.4f), Color.white, 0.42f);
+            front.Paint(front.Stroke(SvgPath.Parse(def.Hl2), 2.6f, 1.2f), Color.white, 0.4f);
+            front.Paint(front.Stroke(SvgPath.Parse(def.Hl3), 2.2f, 1f), Color.white, 0.4f);
             if (!cap.IsEmpty)
                 DrawCap(front, cap, def.CapType);
             front.SavePng($"{BottlesDir}/{def.Id}_front.png");
@@ -337,7 +345,37 @@ namespace BottleSort.Editor.Vfx
                 var e = extra.Bounds;
                 outline = Encapsulate(outline, Rect.MinMaxRect(e.xMin - 4.5f, e.yMin - 4.5f, e.xMax + 4.5f, e.yMax + 4.5f), false);
             }
-            return (def, outline, widths);
+            return (def, outline, widths, rows);
+        }
+
+        sealed class LiquidRows
+        {
+            public float Top;
+            public float[] Left, Right;
+        }
+
+        // Левый и правый край жидкости в каждой строке от верха горлышка до дна, по маске inner
+        static LiquidRows LiquidRowsOf(Raster raster, float[] liquid, float top, float bottom)
+        {
+            top = Mathf.Ceil(top);
+            int count = Mathf.FloorToInt(bottom - top) + 1;
+            var rows = new LiquidRows { Top = top, Left = new float[count], Right = new float[count] };
+            for (int i = 0; i < count; i++)
+            {
+                int row = Mathf.Clamp(Mathf.RoundToInt((top + i + 0.5f - raster.Origin.y) * raster.Scale), 0, raster.Height - 1);
+                int first = -1, last = -1;
+                for (int x = 0; x < raster.Width; x++)
+                {
+                    if (liquid[row * raster.Width + x] < 0.5f)
+                        continue;
+                    if (first < 0)
+                        first = x;
+                    last = x;
+                }
+                rows.Left[i] = first < 0 ? 50f : raster.Origin.x + first / raster.Scale;
+                rows.Right[i] = first < 0 ? 50f : raster.Origin.x + (last + 1) / raster.Scale;
+            }
+            return rows;
         }
 
         // Ширина жидкости через каждую единицу высоты от дна, по готовой маске inner
@@ -359,9 +397,9 @@ namespace BottleSort.Editor.Vfx
         // Ручка, носик или хобот: стеклянная трубка без жидкости
         static void DrawTube(Raster raster, SvgPath tube, float width)
         {
-            raster.Paint(raster.Stroke(tube, width), Raster.Hex("#E1F2FF"), 0.85f);
-            raster.Paint(raster.Stroke(tube, width - 3.5f), Raster.Hex("#5A8FC8"), 0.55f);
-            raster.Paint(raster.Stroke(tube, 1.6f, 0.6f), Color.white, 0.75f);
+            raster.Paint(raster.Stroke(tube, width), GlassEdge, 0.9f);
+            raster.Paint(raster.Stroke(tube, width - 3.5f), Raster.Hex("#7FB8F0"), 0.12f);
+            raster.Paint(raster.Stroke(tube, 1.6f, 0.6f), Color.white, 0.3f);
         }
 
         static List<BottleShapeArt> DrawFigures()
@@ -672,7 +710,7 @@ namespace BottleSort.Editor.Vfx
                     break;
                 default:
                     raster.Paint(fill, BoxGradient(cap, RimFill));
-                    raster.Paint(raster.Stroke(cap, 1.2f), Raster.Hex("#E1F2FF"));
+                    raster.Paint(raster.Stroke(cap, 2f), GlassEdge);
                     break;
             }
         }

@@ -75,8 +75,10 @@ namespace BottleSort.UI
 
                 bool hidden = bottle.IsLayerHidden(i);
                 var color = hidden ? UiColors.Hex("#3E4A68") : UiColors.Liquid(bottle[i]);
-                // gLayer из Bottle.dc.html: светлее у верхней границы слоя, чуть темнее у нижней.
-                _layerShades[i].SetColors(Color.Lerp(color, Color.white, 0.12f), color, 0.14f, Color.Lerp(color, Color.black, 0.07f));
+                // Светлее у верхней границы слоя, чуть темнее у нижней; соседи одного цвета сливаются без шва
+                bool sameAbove = i + 1 < bottle.Count && SameLayer(bottle, i, i + 1);
+                bool sameBelow = i > 0 && SameLayer(bottle, i, i - 1);
+                ShadeLayer(i, color, sameAbove, sameBelow);
                 var rect = image.rectTransform;
                 // Чуть больше слоя, чтобы между слоями не просвечивало стекло.
                 rect.anchoredPosition = new Vector2(0f, bottomFromBase + layerHeight * i);
@@ -128,8 +130,17 @@ namespace BottleSort.UI
             var tint = UiColors.Liquid(color);
             tint.a = alpha;
             for (int i = 0; i < whole; i++)
-                _layerShades[i].SetColors(Color.Lerp(tint, new Color(1f, 1f, 1f, alpha), 0.12f), tint, 0.14f,
-                    Color.Lerp(tint, new Color(0f, 0f, 0f, alpha), 0.07f));
+                ShadeLayer(i, tint, i + 1 < whole, i > 0);
+        }
+
+        static bool SameLayer(Bottle bottle, int a, int b) =>
+            bottle[a] == bottle[b] && bottle.IsLayerHidden(a) == bottle.IsLayerHidden(b);
+
+        void ShadeLayer(int i, Color color, bool sameAbove, bool sameBelow)
+        {
+            var light = sameAbove ? color : Color.Lerp(color, new Color(1f, 1f, 1f, color.a), 0.12f);
+            var dark = sameBelow ? color : Color.Lerp(color, new Color(0f, 0f, 0f, color.a), 0.07f);
+            _layerShades[i].SetColors(light, color, 0.14f, dark);
         }
 
         // Свечение «бутылка собрана» с плавным появлением и угасанием (0 — нет, 1 — полностью).

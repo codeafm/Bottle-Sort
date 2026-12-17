@@ -1,3 +1,5 @@
+// Мобильные SDK; в браузере вместо них Playgama Bridge.
+#if !UNITY_WEBGL
 using System;
 using BottleSort.Services;
 using UnityEngine;
@@ -6,8 +8,8 @@ using YandexMobileAds.Base;
 
 namespace BottleSort.Integrations
 {
-    // Yandex Mobile Ads 8.6 (Assets/YandexMobileAds). Плагин без asmdef и живёт в Assembly-CSharp,
-    // поэтому эта папка тоже вне Game.Runtime и подключается к Ads через DeviceServiceFactory.
+    // Yandex Mobile Ads 8.7 (Assets/YandexMobileAds). Game.Runtime плагин не видит, поэтому эта папка
+    // лежит в Assembly-CSharp и подключается к Ads через DeviceServiceFactory.
     // Unity Ads и VK показываются через адаптеры медиации Yandex, отдельного кода для них нет.
     // Когда грузить полноэкранные ролики и когда повторять после ошибки, решает FullscreenAdSlot,
     // а звать Load* раз в секунду — Ads; своих таймеров здесь нет.
@@ -304,3 +306,5 @@ namespace BottleSort.Integrations
         }
     }
 }
+
+#endif

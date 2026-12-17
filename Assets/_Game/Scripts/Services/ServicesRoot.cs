@@ -24,6 +24,7 @@ namespace BottleSort.Services
 
         void Awake()
         {
+            WebPlatform.Initialize();
             Thread = gameObject.AddComponent<MainThread>();
             Audio = gameObject.AddComponent<AudioService>();
             gameObject.AddComponent<GameFeedback>().Bind(Audio);
@@ -31,6 +32,7 @@ namespace BottleSort.Services
             Ads.Initialize(Thread);
             NotificationService.Initialize();
             PushService.Initialize(Thread);
+            CloudSave.Create(transform);
         }
 
         void Start() => NotificationService.Reschedule();
@@ -40,6 +42,7 @@ namespace BottleSort.Services
             if (!paused)
                 return;
             PlayerData.Current.Save();
+            SaveService.FlushWeb();
             NotificationService.Reschedule();
         }
 

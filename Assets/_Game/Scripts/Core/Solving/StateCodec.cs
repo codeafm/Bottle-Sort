@@ -10,10 +10,11 @@ namespace BottleSort.Core
     //   48          — замок
     //   49..50      — перевороты
     //   51..52      — сколько ещё собрать, чтобы слетела ткань
-    //   56..63      — номер «настройки» бутылки (вместимость, тонировка, цвет замка и т.п.)
+    //   53..58      — ходы до взрыва бомбы
+    //   59..63      — номер «настройки» бутылки (вместимость, тонировка, цвет замка, камни, цепь и т.п.)
     // Настройка лежит в старших битах, поэтому после сортировки бутылки с одинаковой настройкой
     // стоят подряд, а порядок настроек в отсортированной позиции всегда один и тот же.
-    // Скрытые слои не кодируются: на допустимость ходов они не влияют.
+    // Скрытые слои не кодируются: на допустимость ходов они не влияют. Взорванных позиций солвер не хранит.
     internal sealed class StateCodec
     {
         private const int CountShift = 40;
@@ -21,11 +22,14 @@ namespace BottleSort.Core
         private const int LockedShift = 48;
         private const int FlipsShift = 49;
         private const int ClothShift = 51;
-        private const int SetupShift = 56;
+        private const int FuseShift = 53;
+        private const int SetupShift = 59;
+        public const int MaxSetups = 32;
 
         private const int MaxFrozen = 15;
         private const int MaxFlips = 3;
         private const int MaxCloth = 3;
+        public const int MaxFuse = 63;
         private const int MaxColorCode = 15;
 
         private readonly List<Bottle> setups = new List<Bottle>();
@@ -44,7 +48,8 @@ namespace BottleSort.Core
             for (int i = 0; i < Width; i++)
             {
                 var bottle = root[i];
-                if (bottle.FrozenTurns > MaxFrozen || bottle.FlipsLeft > MaxFlips || bottle.ClothLeft > MaxCloth)
+                if (bottle.FrozenTurns > MaxFrozen || bottle.FlipsLeft > MaxFlips || bottle.ClothLeft > MaxCloth
+                    || bottle.Fuse > MaxFuse)
                     throw new ArgumentException($"Bottle {i} has counters the solver can't pack");
                 originalSetupIds[i] = SetupIdOf(bottle);
             }
@@ -58,7 +63,7 @@ namespace BottleSort.Core
             for (int id = 0; id < setups.Count; id++)
                 if (setups[id].HasSameRules(bottle))
                     return id;
-            if (setups.Count == 256)
+            if (setups.Count == MaxSetups)
                 throw new ArgumentException("Too many distinct bottle setups");
             setups.Add(bottle.CloneEmpty());
             return setups.Count - 1;
@@ -101,6 +106,8 @@ namespace BottleSort.Core
                 bottle.IsLocked = ((packed >> LockedShift) & 1) != 0;
                 bottle.FlipsLeft = (int)((packed >> FlipsShift) & 0x3);
                 bottle.ClothLeft = (int)((packed >> ClothShift) & 0x3);
+                bottle.Fuse = (int)((packed >> FuseShift) & 0x3F);
+                bottle.Exploded = false;
             }
         }
 
@@ -120,6 +127,7 @@ namespace BottleSort.Core
                 packed |= 1UL << LockedShift;
             packed |= (ulong)Math.Min(bottle.FlipsLeft, MaxFlips) << FlipsShift;
             packed |= (ulong)Math.Min(bottle.ClothLeft, MaxCloth) << ClothShift;
+            packed |= (ulong)bottle.Fuse << FuseShift;
             packed |= (ulong)setupId << SetupShift;
             return packed;
         }

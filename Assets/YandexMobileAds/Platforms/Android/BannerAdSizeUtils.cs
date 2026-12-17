@@ -15,7 +15,7 @@ namespace YandexMobileAds.Platforms.Android
     internal class BannerAdSizeUtils
     {
         public const string AdSizeClassName = "com.yandex.mobile.ads.banner.BannerAdSize";
-        // В SDK 8.6.0 метод называется fixed, а плагин звал fixedSize и падал с NoSuchMethodError (как в Last Tower).
+        // В SDK 8.6–8.7 метод называется fixed, а плагин зовёт fixedSize и падает с NoSuchMethodError.
         public const string FixedSizeMethodName = "fixed";
         public const string InlineSizeMethodName = "inline";
         public const string StickySizeMethodName = "sticky";

@@ -77,6 +77,31 @@ namespace BottleSort.Core
             }
         }
 
+        // Бомба взорвалась: уровень проигран, ходить дальше нельзя.
+        public bool IsLost
+        {
+            get
+            {
+                foreach (var bottle in bottles)
+                    if (bottle.Exploded)
+                        return true;
+                return false;
+            }
+        }
+
+        // Цепь держит, пока ни одна из бутылок с этим номером не собрана. Собранная не разливается,
+        // так что разорванная цепь больше не замыкается.
+        public bool IsChained(int index)
+        {
+            int chain = bottles[index].Chain;
+            if (chain == 0)
+                return false;
+            foreach (var bottle in bottles)
+                if (bottle.Chain == chain && bottle.IsCompleted(Unit))
+                    return false;
+            return true;
+        }
+
         public int CompletedCount
         {
             get
@@ -101,13 +126,15 @@ namespace BottleSort.Core
                 return MoveError.SourceFrozen;
             if (bottle.IsCovered)
                 return MoveError.SourceCovered;
-            if (bottle.IsEmpty)
+            if (!bottle.HasPourable)
                 return MoveError.SourceEmpty;
             // Собранный цвет ещё может понадобиться фигурке спасения: тогда бутылку можно взять.
             if (bottle.IsCompleted(Unit) && !FigureWaitsFor(bottle.TopColor))
                 return MoveError.SourceCompleted;
             if (!bottle.CanPourOut)
                 return MoveError.SourceNoPourOut;
+            if (IsChained(index))
+                return MoveError.SourceChained;
             return MoveError.None;
         }
 
@@ -141,10 +168,12 @@ namespace BottleSort.Core
 
             if (move.From == move.To)
                 return MoveError.SameBottle;
-            if (source.IsEmpty)
+            if (!source.HasPourable)
                 return MoveError.SourceEmpty;
             if (!source.CanPourOut)
                 return MoveError.SourceNoPourOut;
+            if (IsChained(move.From))
+                return MoveError.SourceChained;
 
             var target = bottles[move.To];
             if (target.IsLocked)
@@ -175,7 +204,7 @@ namespace BottleSort.Core
         {
             var source = bottles[move.From];
             var target = bottles[move.To];
-            int amount = Math.Min(source.TopRunLength, Math.Min(target.FreeSpace, target.RecipeRoomFor(source.TopColor)));
+            int amount = Math.Min(source.PourableRun, Math.Min(target.FreeSpace, target.RecipeRoomFor(source.TopColor)));
             if (source.PourLimit > 0)
                 amount = Math.Min(amount, source.PourLimit);
             return amount;
@@ -184,10 +213,12 @@ namespace BottleSort.Core
         public void GetLegalMoves(List<Move> result)
         {
             result.Clear();
+            if (IsLost)
+                return;
             for (int from = 0; from < bottles.Count; from++)
             {
                 var source = bottles[from];
-                if (source.IsEmpty || source.IsBlocked)
+                if (!source.HasPourable || source.IsBlocked)
                     continue;
 
                 if (source.FlipsLeft > 0 && source.Count > 1)
@@ -252,6 +283,27 @@ namespace BottleSort.Core
                 outcome.UncoveredAny = PullCloth();
             outcome.UnlockedAny = UnlockByCompletedColors();
             outcome.Won = IsWon;
+            TickBombs(ref outcome);
+        }
+
+        // Собранная бутылка обезвреживает свою бомбу, остальные бомбы теряют ход. Победный ход не взрывает.
+        private void TickBombs(ref MoveOutcome outcome)
+        {
+            foreach (var bottle in bottles)
+            {
+                if (bottle.Fuse <= 0)
+                    continue;
+                if (bottle.IsCompleted(Unit))
+                {
+                    bottle.Fuse = 0;
+                    outcome.DefusedAny = true;
+                }
+                else if (--bottle.Fuse == 0 && !outcome.Won)
+                {
+                    bottle.Exploded = true;
+                    outcome.Exploded = true;
+                }
+            }
         }
 
         // Каждая собранная бутылка сдвигает счётчик на всех тканях

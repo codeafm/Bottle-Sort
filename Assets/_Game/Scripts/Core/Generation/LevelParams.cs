@@ -27,6 +27,16 @@ namespace BottleSort.Core
         public const string Pipette = "pipette";
         public const string Combo = "combo";
         public const string Cloth = "cloth";
+        public const string Plaster = "plaster";
+        public const string Cocoon = "cocoon";
+        public const string Stone = "stone";
+        public const string Chain = "chain";
+        public const string Bomb = "bomb";
+
+        // Последний уровень готовой базы и финал (§5.13). Дальше уровни строит генератор на устройстве.
+        public const int LastPrebuiltLevel = 2500;
+        // С этого уровня блок «трудных» глав 26–30: своя кривая, новые фишки (§3.4).
+        public const int HardBlockFrom = 2001;
 
         // Разновидности «?», у каждой свой первый уровень (§5.1).
         public const string HiddenTwo = "hidden_two";
@@ -57,7 +67,8 @@ namespace BottleSort.Core
             var levels = new Dictionary<string, int>
             {
                 [Hidden] = 5, [Ice] = 13, [Lock] = 18, [Tint] = 33, [Combo] = 41, [Cloth] = 51, [ColoredLock] = 61,
-                [Pipette] = 81, [FiveLayers] = 201, [MoveLimit] = 301
+                [Pipette] = 81, [Plaster] = 121, [Cocoon] = 141, [FiveLayers] = 201, [MoveLimit] = 301,
+                [Stone] = 2001, [Chain] = 2101, [Bomb] = 2201
             };
             if (HourglassInLevels)
                 levels[Hourglass] = 101;
@@ -86,7 +97,8 @@ namespace BottleSort.Core
             R(451, 9, 10, 10, hidden: (2, 2, 0.55)),
             R(501, 8, 9, 10, (6, 7, 8), 0.25, (2, 2, 0.45)), R(701, 9, 9, 10, (7, 7, 8), 0.30, (2, 2, 0.45)),
             R(1001, 9, 10, 10, (7, 8, 8), 0.35, (2, 3, 0.50)), R(1101, 9, 10, 11, (7, 8, 9), 0.40, (2, 3, 0.50)),
-            R(1501, 10, 10, 11, (8, 8, 9), 0.40, (2, 3, 0.50)), R(1801, 10, 11, 12, (8, 9, 10), 0.45, (3, 3, 0.50))
+            R(1501, 10, 10, 11, (8, 8, 9), 0.40, (2, 3, 0.50)), R(1801, 10, 11, 12, (8, 9, 10), 0.45, (3, 3, 0.50)),
+            R(2001, 10, 11, 12, (9, 9, 10), 0.50, (3, 3, 0.55)), R(2251, 11, 11, 12, (9, 10, 10), 0.55, (3, 3, 0.60))
         };
 
         private static Range R(int from, int easy, int medium, int hard, (int e, int m, int h)? five = null,
@@ -104,7 +116,8 @@ namespace BottleSort.Core
 
         private static readonly (string feature, double weight)[] MechanicWeights =
         {
-            (Lock, 0.25), (Ice, 0.30), (Tint, 0.25), (ColoredLock, 0.25), (Hourglass, 0.20), (Pipette, 0.20), (Cloth, 0.30)
+            (Lock, 0.25), (Ice, 0.30), (Tint, 0.25), (ColoredLock, 0.25), (Hourglass, 0.20), (Pipette, 0.20), (Cloth, 0.30),
+            (Plaster, 0.25), (Cocoon, 0.22), (Stone, 0.45), (Chain, 0.45), (Bomb, 0.45)
         };
 
         // BOTTLE_MODELS §4: какие формы бывают в особых уровнях.
@@ -118,8 +131,19 @@ namespace BottleSort.Core
         };
 
         // Позиция на пиле → какое место по DS среди кандидатов брать (§2.3: E 10–35, M 35–65, H 65–90, B 88–98).
-        public static double PercentileOf(LevelTier tier)
+        // В блоке 2001+ берём кандидатов из трудной половины: пила та же, но вся выше (§3.4).
+        public static double PercentileOf(LevelTier tier, int level = 1)
         {
+            if (level >= HardBlockFrom)
+            {
+                switch (tier)
+                {
+                    case LevelTier.Easy: return 0.5;
+                    case LevelTier.Hard: return 0.88;
+                    case LevelTier.Boss: return 0.97;
+                    default: return 0.72;
+                }
+            }
             switch (tier)
             {
                 // Не середины диапазонов, а ближе к M: так пила остаётся, а скачки между соседними уровнями меньше.
@@ -131,7 +155,7 @@ namespace BottleSort.Core
         }
 
         // forDatabase: отбор по сложности среди кандидатов (долго, для сборки базы).
-        // Иначе — первый подходящий кандидат, как на устройстве для уровней после 2000.
+        // Иначе — первый подходящий кандидат, как на устройстве для уровней после 2500.
         public static LevelSpec SpecFor(int level, bool forDatabase = false)
         {
             if (level < 1)
@@ -167,20 +191,25 @@ namespace BottleSort.Core
             spec.PaletteSize = PaletteFor(spec);
             ApplyEarlyLimits(spec);
 
+            // Пипетка ощутима, только когда ходы считаются: на её уровнях всегда лимит, щедрый, как порог 2★.
+            // Фильтр генератора оставляет раскладки, где жадный игрок укладывается в лимит хотя бы в 40 % попыток.
+            if (spec.Pipettes > 0 && !spec.HasMoveLimit)
+                spec.MoveLimitSlack = level <= 1000 ? 0.6 : 0.5;
+
             if (forDatabase)
             {
                 // Больше кандидатов там, где фильтры строже (часы, лимит, босс главы), и в начале игры,
                 // где пила должна быть ровной.
                 bool picky = spec.HasMoveLimit || spec.Type == LevelType.ChapterBoss || level <= 100;
                 spec.Candidates = spec.HourglassFlips > 0 ? 64 : picky ? 32 : DatabaseCandidates;
-                spec.TargetPercentile = level == 2000 ? 0.40 : PercentileOf(spec.Tier);
+                spec.TargetPercentile = level == LastPrebuiltLevel ? 0.40 : PercentileOf(spec.Tier, level);
                 spec.Analyzer = new AnalyzerOptions { Runs = 48, DeadSamples = 12, DeadCheckStates = 3000 };
             }
             else
             {
                 // На устройстве метрики нужны только фильтрам (лимит ходов): хватит коротких прогонов без проверки тупиков.
                 spec.Analyzer = new AnalyzerOptions { Runs = 40, DeadSamples = 0 };
-                // Спасения и колбы точный A* иногда считает секундами. После 2000 par нужен только для звёзд,
+                // Спасения и колбы точный A* иногда считает секундами. После готовой базы par нужен только для звёзд,
                 // так что раньше переходим на взвешенный поиск: решение то же по смыслу, может быть на пару ходов длиннее.
                 spec.Solver = DeviceSolver;
             }
@@ -226,7 +255,9 @@ namespace BottleSort.Core
                 return false;
 
             // Уровень ввода на цвет проще лёгкого уровня диапазона (кроме самого начала), закрепление — как средний.
-            spec.Colors = step == 0 ? Math.Max(4, range.Easy - (level > 30 ? 1 : 0)) : range.Medium;
+            // В трудном блоке ввод на два цвета проще: правило новое, а поле и так на 10–12 цветов.
+            int easier = level >= HardBlockFrom ? 2 : level > 30 ? 1 : 0;
+            spec.Colors = step == 0 ? Math.Max(4, range.Easy - easier) : range.Medium;
             if (step == 0)
                 spec.Introduces = feature;
 
@@ -279,6 +310,29 @@ namespace BottleSort.Core
                 case Cloth:
                     spec.Cloths.Add(new ClothFeature { Bottles = 1 });
                     break;
+                case Plaster:
+                    spec.Ice.Add(new IceFeature { Placement = FeaturePlacement.Full, Turns = 4, Plaster = true });
+                    break;
+                case Cocoon:
+                    spec.Locks.Add(new LockFeature { Placement = FeaturePlacement.Full, Colored = true, Cocoon = true });
+                    break;
+                case Stone:
+                    // Ввод — один камень и третья пустая, закрепление — один, потом два.
+                    if (step == 0)
+                        spec.EmptyBottles = 3;
+                    spec.Stones.Add(new StoneFeature { Layers = step == 2 ? 2 : 1 });
+                    break;
+                case Chain:
+                    if (step == 0)
+                        spec.EmptyBottles = 3;
+                    spec.Chains = 1;
+                    break;
+                case Bomb:
+                    // Ввод — бомба на бутылке, которую собирают первой, с запасом в два раза; дальше запас меньше.
+                    spec.Bombs.Add(step == 0
+                        ? new BombFeature { Early = true, Slack = 1.0, MinSlack = 6 }
+                        : new BombFeature { Early = step == 1, Slack = step == 1 ? 0.7 : 0.5, MinSlack = 4 });
+                    break;
             }
             return true;
         }
@@ -319,8 +373,30 @@ namespace BottleSort.Core
             spec.Unit = five ? 5 : 4;
             spec.Colors = ColorsFor(range, spec.Tier, five);
 
+            // Ритм пустых бутылок: у двух пустых на каждом уровне все поля выглядели одинаково. «Щедрый» уровень —
+            // три пустые и на цвет больше, «жадный» — одна пустая и на два цвета меньше: решается иначе, а по
+            // сложности остаётся в своём диапазоне. Свой seed, чтобы не сдвинуть выбор фишек остальных уровней.
+            var empties = EmptyStyleOf(level, spec.Tier);
+            if (empties == EmptyStyle.Generous)
+            {
+                spec.EmptyBottles = 3;
+                spec.Colors = Math.Min(spec.Colors + 1, Math.Min(MediumPaletteLimit(level), MaxBottlesAtStart - 3));
+            }
+            else if (empties == EmptyStyle.Tight)
+            {
+                // С одной пустой каждый цвет весит намного больше: минус три цвета держат уровень в его тире.
+                // 8 цветов с одной пустой солвер иногда не решает ни в одной из 128 раскладок, поэтому не больше 7.
+                spec.EmptyBottles = 1;
+                spec.Colors = Math.Max(4, spec.Colors - 3);
+                if (level >= HardBlockFrom)
+                    spec.Colors = Math.Min(spec.Colors, 7);
+            }
+
             double clean = CleanShare(level);
             if (level < IntroLevel[Hidden] || rng.Chance(clean))
+                return;
+            // С одной пустой любая фишка (и «?» тоже) почти не оставляет ходов: такой уровень чистый, он и так трудный.
+            if (empties == EmptyStyle.Tight)
                 return;
 
             int count = MaxNormalFeatures(level) >= 2 && rng.Chance(ComboShare(level)) ? 2 : 1;
@@ -373,6 +449,23 @@ namespace BottleSort.Core
         }
 
         // W и D в средних уровнях — только с 1801 (§3.1), колба — средний уровень.
+        public enum EmptyStyle { Usual, Generous, Tight }
+
+        // Примерно каждый шестой обычный уровень щедрый (с 20-го), каждый седьмой — жадный (с 40-го, кроме трудных).
+        public static EmptyStyle EmptyStyleOf(int level, LevelTier tier)
+        {
+            if (level < 20)
+                return EmptyStyle.Usual;
+            var rng = new Rng(Seeds.Combine(Seeds.FromText("empties"), level));
+            double roll = rng.NextDouble();
+            // В трудном блоке щедрых уровней вдвое меньше.
+            if (roll < (level >= HardBlockFrom ? 0.08 : 0.17))
+                return EmptyStyle.Generous;
+            if (level >= 40 && tier != LevelTier.Hard && roll < 0.17 + 0.15)
+                return EmptyStyle.Tight;
+            return EmptyStyle.Usual;
+        }
+
         private static int MediumPaletteLimit(int level) => level >= 1801 ? 12 : 10;
 
         // §2.4: C полных, одна пустая и фигурка; с L108 через раз рецепт из двух цветов, иногда «?».
@@ -414,7 +507,7 @@ namespace BottleSort.Core
                         // при 9 жадный игрок уже теряется (16 %). Здесь трудность даёт сам лимит, а не число цветов.
                         spec.Unit = 4;
                         spec.Colors = Math.Min(range.Easy, 8);
-                        spec.MoveLimitSlack = level <= 1000 ? 0.6 : level <= 1500 ? 0.5 : 0.4;
+                        spec.MoveLimitSlack = level <= 1000 ? 0.6 : level <= 1500 ? 0.5 : level < HardBlockFrom ? 0.4 : 0.35;
                     }
                     else
                         spec.Colors++;
@@ -432,7 +525,7 @@ namespace BottleSort.Core
         private static void BuildChapterBoss(LevelSpec spec, Range range, Rng rng)
         {
             int level = spec.Number;
-            if (level == 2000)
+            if (level == LastPrebuiltLevel)
             {
                 BuildFinal(spec);
                 return;
@@ -452,14 +545,17 @@ namespace BottleSort.Core
                 AddTrap(spec, rng);
         }
 
-        // §5.13: 12 цветов, U5, «?» H3, лёд 5 и замок на полных бутылках, без лимита ходов, сложность из лёгкой половины.
+        // §5.13: финал L2500 — 12 цветов, U5, «?» H3, лёд 5, камень, цепь и бомба с большим запасом,
+        // без лимита ходов, сложность из лёгкой половины: праздник, а не стена.
         private static void BuildFinal(LevelSpec spec)
         {
             spec.Unit = 5;
             spec.Colors = 12;
             spec.HiddenLayers = 3;
             spec.Ice.Add(new IceFeature { Placement = FeaturePlacement.Full, Turns = 5 });
-            spec.Locks.Add(new LockFeature { Placement = FeaturePlacement.Full });
+            spec.Stones.Add(new StoneFeature { Layers = 1 });
+            spec.Chains = 1;
+            spec.Bombs.Add(new BombFeature { Slack = 0.8, MinSlack = 8 });
         }
 
         // «Ловушка»: лёд на пустой или замок на пустой, второй — только при C ≤ 8 (при 10 цветах почти нерешаемо).
@@ -523,7 +619,7 @@ namespace BottleSort.Core
                     break;
                 case Ice:
                     spec.Ice.Add(new IceFeature { Placement = FeaturePlacement.Full,
-                        Turns = spec.Number < 100 ? 3 + rng.NextInt(2) : 4 + rng.NextInt(3) });
+                        Turns = spec.Number < 100 ? 3 + rng.NextInt(2) : (spec.Number < HardBlockFrom ? 4 : 5) + rng.NextInt(3) });
                     // С L801 — иногда два льда с разными счётчиками.
                     if (spec.Number >= 801 && rng.Chance(0.5))
                         spec.Ice.Add(new IceFeature { Placement = FeaturePlacement.Full, Turns = 5 });
@@ -531,11 +627,29 @@ namespace BottleSort.Core
                 case Tint:
                     spec.Tints.Add(new TintFeature { Placement = FeaturePlacement.Empty });
                     break;
+                case Plaster:
+                    spec.Ice.Add(new IceFeature { Placement = FeaturePlacement.Full, Turns = 4 + rng.NextInt(3), Plaster = true });
+                    break;
+                case Cocoon:
+                    spec.Locks.Add(new LockFeature { Placement = FeaturePlacement.Full, Colored = true, Cocoon = true });
+                    break;
                 case Hourglass:
                     UseHourglass(spec);
                     break;
                 case Pipette:
                     spec.Pipettes = 1;
+                    break;
+                case Stone:
+                    spec.Stones.Add(new StoneFeature { Layers = spec.Number >= 2051 && rng.Chance(0.4) ? 2 : 1 });
+                    break;
+                case Chain:
+                    // Цепь забирает одну пустую под «склад без выхода»; вторая цепь — с L2301 и только при трёх пустых.
+                    spec.Chains = spec.Number >= 2301 && spec.EmptyBottles >= 3 && rng.Chance(0.4) ? 2 : 1;
+                    break;
+                case Bomb:
+                    spec.Bombs.Add(new BombFeature { Slack = spec.Number < 2301 ? 0.5 : 0.35, MinSlack = 3 });
+                    if (spec.Number >= 2401 && rng.Chance(0.25))
+                        spec.Bombs.Add(new BombFeature { Slack = 0.5, MinSlack = 4 });
                     break;
                 case Cloth:
                     // Чем дальше, тем больше бутылок надо собрать, чтобы ткань слетела; с L301 бывает две ткани
@@ -601,15 +715,16 @@ namespace BottleSort.Core
 
         // Доля обычных уровней без фишек и «?». Игроки жаловались, что к 80-му уровню сложности не чувствуется:
         // после обучения чистая классика — редкость, а две фишки сразу — почти каждый второй уровень.
-        private static double CleanShare(int level) => level <= 30 ? 0.35 : level <= 80 ? 0.2 : 0.1;
-        private static double ComboShare(int level) => level < 61 ? 0.25 : level <= 300 ? 0.45 : level <= 1100 ? 0.5 : 0.55;
+        private static double CleanShare(int level) => level <= 30 ? 0.35 : level <= 80 ? 0.2 : level < HardBlockFrom ? 0.1 : 0.05;
+        private static double ComboShare(int level) =>
+            level < 61 ? 0.25 : level <= 300 ? 0.45 : level <= 1100 ? 0.5 : level < HardBlockFrom ? 0.55 : 0.7;
         private static int MaxNormalFeatures(int level) => level < IntroLevel[Combo] ? 1 : 2;
 
         // §3.2: сколько фишек (включая «?») может быть в одном уровне.
         public static int MaxFeatures(LevelType type, int level)
         {
             bool boss = type == LevelType.Boss || type == LevelType.ChapterBoss;
-            if (level == 2000) return 4;
+            if (level == LastPrebuiltLevel) return 5;
             if (level < IntroLevel[Hidden]) return 0;
             if (level < IntroLevel[Combo]) return boss ? 2 : 1;
             return boss ? 3 : 2;
@@ -637,8 +752,13 @@ namespace BottleSort.Core
         private static void FitOnScreen(LevelSpec spec)
         {
             int extra = spec.EmptyBottles + (spec.BigFlask ? 1 : 0) + (spec.HasRescue ? 1 : 0);
-            spec.Colors = Math.Min(spec.Colors, MaxBottlesAtStart - extra);
+            spec.Colors = Math.Min(spec.Colors, Math.Min(MaxBottlesAtStart, MaxBottlesFor(spec.Number)) - extra);
         }
+
+        // Поле растёт медленно, как у референса (плато 8–12 бутылок): до 300-го не больше 10, потом по одной на диапазон.
+        // Сложность дальше добирают «?», фишки и число пустых, а бутылки остаются крупными.
+        public static int MaxBottlesFor(int level) =>
+            level <= 300 ? 10 : level <= 700 ? 11 : level <= 1300 ? 12 : level <= 1700 ? 13 : MaxBottlesAtStart;
 
         // W (11-й) — с 1101 только в H и боссах, D (12-й) — с 1601 там же, с 1801 и в M (§3.1).
         private static int PaletteFor(LevelSpec spec)
@@ -666,6 +786,9 @@ namespace BottleSort.Core
         {
             var limits = EarlyLimits(spec.Number, spec.Type);
             spec.MinRandomWinRate = limits.minRandomWinRate;
+            // «Жадный» уровень: случайный игрок с одной пустой почти не выигрывает, порог ниже, трудность держат цвета.
+            if (spec.Type == LevelType.Normal && spec.EmptyBottles == 1)
+                spec.MinRandomWinRate *= 0.4;
             spec.MaxPar = limits.maxPar;
             spec.NoEarlyTrap = limits.noEarlyTrap;
         }
@@ -676,14 +799,18 @@ namespace BottleSort.Core
             var features = new List<string>();
             if (spec.HasHidden) features.Add(Hidden);
             foreach (var lockFeature in spec.Locks)
-                features.Add(lockFeature.Colored ? ColoredLock : Lock);
-            if (spec.Ice.Count > 0) features.Add(Ice);
+                features.Add(lockFeature.Cocoon ? Cocoon : lockFeature.Colored ? ColoredLock : Lock);
+            foreach (var ice in spec.Ice)
+                features.Add(ice.Plaster ? Plaster : Ice);
             if (spec.Tints.Count > 0) features.Add(Tint);
             if (spec.Unit == 5) features.Add(FiveLayers);
             if (spec.HasMoveLimit) features.Add(MoveLimit);
             if (spec.HourglassFlips > 0) features.Add(Hourglass);
             if (spec.Pipettes > 0) features.Add(Pipette);
             if (spec.Cloths.Count > 0) features.Add(Cloth);
+            if (spec.Stones.Count > 0) features.Add(Stone);
+            if (spec.Chains > 0) features.Add(Chain);
+            if (spec.Bombs.Count > 0) features.Add(Bomb);
             return features;
         }
     }

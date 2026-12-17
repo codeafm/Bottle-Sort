@@ -9,12 +9,15 @@ namespace BottleSort.UI
     // Всё считается в пикселях макета (ширина 390), потом доска целиком масштабируется под свободное место.
     public sealed class BottleField : MonoBehaviour
     {
-        const float MaxScale = 2.5f;
-        const float MaxAvailableHeight = 420f;
+        const float MaxScale = 3f;
+        // Раньше 420 по макету, но на длинных экранах с 3 рядами бутылки выходили мелкими
+        const float MaxAvailableHeight = 600f;
+        const int MaxRows = 4;
+        const float BottleSize = 70f;
         const float BottomReserve = 12f;
-        const float Gap = 12f;
-        const float RowPadding = 10f;
-        const float TopPadding = 24f;
+        const float Gap = 6f;
+        const float RowPadding = 6f;
+        const float TopPadding = 10f;
         const float ShelfHeight = 12f;
         const float ShelfOverlap = 6f;
         // Фигурка спасения в масштабе большой колбы: viewBox 200×240 при 1.12 px на единицу
@@ -58,8 +61,33 @@ namespace BottleSort.UI
                 Fit();
         }
 
+        // В особых уровнях форма у бутылок одна на весь уровень: смесь колб, кувшинов и банок на одном поле
+        // выглядела разбросанной. Вместимость у форм одинаковая, так что это только картинка.
+        public static string UniformShape { get; private set; }
+
+        public static string DisplayShape(Bottle bottle) =>
+            UniformShape != null && IsPoolShape(bottle) ? UniformShape : bottle.Shape;
+
+        static bool IsPoolShape(Bottle bottle) =>
+            bottle.Recipe == null && bottle.Shape != Bottle.DefaultShape && bottle.Shape != LevelGenerator.FlaskShape
+            && bottle.Shape != LevelGenerator.HourglassShape;
+
+        static string PickUniformShape(LevelState state)
+        {
+            var counts = new Dictionary<string, int>();
+            for (int i = 0; i < state.BottleCount; i++)
+                if (IsPoolShape(state[i]))
+                    counts[state[i].Shape] = counts.TryGetValue(state[i].Shape, out int n) ? n + 1 : 1;
+            string best = null;
+            foreach (var pair in counts)
+                if (best == null || pair.Value > counts[best] || pair.Value == counts[best] && string.CompareOrdinal(pair.Key, best) < 0)
+                    best = pair.Key;
+            return best;
+        }
+
         void Spawn(LevelState state, MonoBehaviour bottlePrefab, RectTransform shelfPrefab, bool preview)
         {
+            UniformShape = PickUniformShape(state);
             Clear();
             _shelfPlan.Clear();
             var placements = new Placement[state.BottleCount];
@@ -70,7 +98,7 @@ namespace BottleSort.UI
             if (figure || (center >= 0 && state.BottleCount <= 9))
                 LayoutGrid(state, center, figure, placements);
             else
-                LayoutRows(state, placements);
+                LayoutRowsBest(state, placements);
             foreach (var shelf in _shelfPlan)
                 AddShelf(shelfPrefab, shelf.x, shelf.y, shelf.z);
 
@@ -118,6 +146,7 @@ namespace BottleSort.UI
                 var bottle = state[i];
                 bool completed = LooksCompleted(bottle, state.Unit);
                 _slots[i].View.Show(bottle, state.Unit);
+                (_slots[i].View as BottleViewAdapter)?.View.SetChained(state.IsChained(i), bottle.Chain);
                 _slots[i].View.SetCompleted(completed, animated);
                 _slots[i].SetDone(completed, animated);
             }
@@ -142,17 +171,50 @@ namespace BottleSort.UI
             var area = ((RectTransform)transform).rect;
             if (area.width <= 0f || area.height <= 0f)
                 return;
-            // Как zoom в Game.dc.html: высота берётся не больше 420 pt, поэтому на длинных экранах бутылки не раздуваются.
-            // Снизу держим запас: мировая полка спускается ниже своей ячейки, а над бустерами торчат бейджи.
+            float scale = ScaleFor(_boardSize, area);
             float reserve = BottomReserve * MaxScale;
-            float height = Mathf.Min(area.height - reserve, MaxAvailableHeight * MaxScale);
-            float scale = Mathf.Min(MaxScale, area.width / _boardSize.x, height / _boardSize.y);
             board.sizeDelta = _boardSize;
             board.localScale = new Vector3(scale, scale, 1f);
 
             // Доска по центру поля, но если снизу остаётся меньше запаса — поднимаем её.
             float bottomGap = (area.height - _boardSize.y * scale) / 2f;
             board.anchoredPosition = new Vector2(0f, Mathf.Max(0f, reserve - bottomGap));
+        }
+
+        // Как zoom в Game.dc.html: высота ограничена, поэтому на длинных экранах бутылки не раздуваются.
+        // Снизу держим запас: мировая полка спускается ниже своей ячейки, а над бустерами торчат бейджи.
+        static float ScaleFor(Vector2 boardSize, Rect area)
+        {
+            float height = Mathf.Min(area.height - BottomReserve * MaxScale, MaxAvailableHeight * MaxScale);
+            return Mathf.Min(MaxScale, area.width / boardSize.x, height / boardSize.y);
+        }
+
+        // Пробуем от одного до четырёх рядов и берём раскладку, где бутылки крупнее
+        void LayoutRowsBest(LevelState state, Placement[] result)
+        {
+            var area = ((RectTransform)transform).rect;
+            if (area.width <= 0f || area.height <= 0f)
+            {
+                LayoutRows(state, result, state.BottleCount <= 5 ? 1 : state.BottleCount <= 10 ? 2 : 3);
+                return;
+            }
+            int bestRows = 1;
+            float bestScale = -1f;
+            int maxRows = Mathf.Min(MaxRows, state.BottleCount);
+            for (int rows = 1; rows <= maxRows; rows++)
+            {
+                _shelfPlan.Clear();
+                LayoutRows(state, result, rows);
+                float scale = ScaleFor(_boardSize, area);
+                // Лишний ряд только если он заметно увеличивает бутылки
+                if (scale > bestScale * 1.04f)
+                {
+                    bestScale = scale;
+                    bestRows = rows;
+                }
+            }
+            _shelfPlan.Clear();
+            LayoutRows(state, result, bestRows);
         }
 
         void Clear()
@@ -187,19 +249,31 @@ namespace BottleSort.UI
             return -1;
         }
 
-        void LayoutRows(LevelState state, Placement[] result)
+        void LayoutRows(LevelState state, Placement[] result, int rows)
         {
             int count = state.BottleCount;
-            int rows = count <= 10 ? 2 : 3;
-            int perRow = Mathf.CeilToInt(count / (float)rows);
-            float baseSize = count <= 8 ? 70f : count <= 10 ? 58f : 50f;
-            float rowGap = rows == 3 ? 22f : 34f;
+            rows = Mathf.Clamp(rows, 1, count);
+            float baseSize = BottleSize;
+            // Промежутки поменьше: всё, что не бутылка, уменьшает сами бутылки.
+            float rowGap = rows >= 3 ? 16f : 26f;
+
+            // Ряды ровные: разница не больше одной бутылки, лишние уходят в верхние ряды (13 → 5 + 4 + 4, а не 5 + 5 + 3).
+            var rowStarts = new List<int>();
+            int baseCount = count / rows;
+            int extra = count % rows;
+            for (int r = 0, at = 0; r < rows; r++)
+            {
+                rowStarts.Add(at);
+                at += baseCount + (r < extra ? 1 : 0);
+            }
+            rowStarts.Add(count);
 
             var rowWidths = new List<float>();
             var rowHeights = new List<float>();
-            for (int start = 0; start < count; start += perRow)
+            for (int r = 0; r < rows; r++)
             {
-                int end = Mathf.Min(count, start + perRow);
+                int start = rowStarts[r];
+                int end = rowStarts[r + 1];
                 float width = RowPadding * 2f + Gap * (end - start - 1);
                 float height = 0f;
                 for (int i = start; i < end; i++)
@@ -224,11 +298,11 @@ namespace BottleSort.UI
             _boardSize = new Vector2(boardWidth, boardHeight);
 
             float y = TopPadding;
-            for (int r = 0, start = 0; r < rowWidths.Count; r++, start += perRow)
+            for (int r = 0; r < rowWidths.Count; r++)
             {
                 float bottom = y + rowHeights[r];
                 float x = (boardWidth - rowWidths[r]) / 2f + RowPadding;
-                for (int i = start; i < Mathf.Min(count, start + perRow); i++)
+                for (int i = rowStarts[r]; i < rowStarts[r + 1]; i++)
                 {
                     result[i].CenterX = x + result[i].Width / 2f;
                     result[i].Bottom = bottom;

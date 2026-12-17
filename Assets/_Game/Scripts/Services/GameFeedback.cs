@@ -15,6 +15,12 @@ namespace BottleSort.Services
         void OnEnable()
         {
             GameEvents.PourStarted += OnPourStarted;
+            GameEvents.PourFinished += OnPourFinished;
+            GameEvents.CorkLanded += OnCorkLanded;
+            GameEvents.BombTicked += OnBombTicked;
+            GameEvents.BombDefused += OnBombDefused;
+            GameEvents.BombExploded += OnBombExploded;
+            GameEvents.ChainBroken += OnChainBroken;
             GameEvents.BottleCompleted += OnBottleCompleted;
             GameEvents.InvalidMove += OnInvalidMove;
             GameEvents.IceChanged += OnIceChanged;
@@ -28,6 +34,12 @@ namespace BottleSort.Services
         void OnDisable()
         {
             GameEvents.PourStarted -= OnPourStarted;
+            GameEvents.PourFinished -= OnPourFinished;
+            GameEvents.CorkLanded -= OnCorkLanded;
+            GameEvents.BombTicked -= OnBombTicked;
+            GameEvents.BombDefused -= OnBombDefused;
+            GameEvents.BombExploded -= OnBombExploded;
+            GameEvents.ChainBroken -= OnChainBroken;
             GameEvents.BottleCompleted -= OnBottleCompleted;
             GameEvents.InvalidMove -= OnInvalidMove;
             GameEvents.IceChanged -= OnIceChanged;
@@ -48,7 +60,37 @@ namespace BottleSort.Services
         {
             // Один слой — короткая струя. Чуть разный тон, чтобы серия переливаний не звучала одной записью.
             Play(outcome.Amount <= 1 ? UiSound.PourShort : UiSound.Pour, Random.Range(0.96f, 1.04f));
-            Haptics.Light();
+            Haptics.Soft(0.8f);
+        }
+
+        // Бутылка вернулась на место — короткий стеклянный стук
+        void OnPourFinished(Move move, MoveOutcome outcome) => Haptics.Rigid(0.6f);
+
+        void OnCorkLanded() => Haptics.Impact(HapticStrength.Heavy);
+
+        // Последние ходы до взрыва отсчитываем лёгким толчком
+        void OnBombTicked(int bottle, int movesLeft)
+        {
+            if (movesLeft > 0 && movesLeft <= 3)
+                Haptics.Impact(HapticStrength.Light);
+        }
+
+        void OnBombDefused(int bottle)
+        {
+            Play(UiSound.Unlock, 1.1f);
+            Haptics.Success();
+        }
+
+        void OnBombExploded(int bottle)
+        {
+            Play(UiSound.Wrong, 0.7f);
+            Haptics.Impact(HapticStrength.Heavy);
+        }
+
+        void OnChainBroken(int first, int second)
+        {
+            Play(UiSound.Unlock, 0.9f);
+            Haptics.Impact(HapticStrength.Medium);
         }
 
         void OnBottleCompleted(int bottle, int color)

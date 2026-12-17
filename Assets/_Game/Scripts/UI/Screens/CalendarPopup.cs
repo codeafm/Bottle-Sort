@@ -7,6 +7,7 @@ using UnityEngine.UI;
 namespace BottleSort.UI
 {
     // 7-дневный бонус: каждый день одна награда, 60…180 монет. Пропуск дня серию не сбрасывает.
+    // Вкладка нижней навигации: открывается экраном, как магазин, а не окном поверх меню.
     public sealed class CalendarPopup : UiScreen
     {
         [SerializeField] Button closeButton;
@@ -22,11 +23,23 @@ namespace BottleSort.UI
         [SerializeField] UiGradient[] tiles;
         [SerializeField] GameObject[] checks;
         [SerializeField] GameObject[] todayGlows;
+        // Лента недели сворачивается в свиток, когда награда за сегодня забрана
+        [SerializeField] WeeklyScroll scroll;
 
         bool _adOffer;
+        int _today = -1;
+
+        // Сегодняшняя карточка мягко «дышит», чтобы было видно, что её можно забрать.
+        void Update()
+        {
+            for (int i = 0; i < tiles.Length; i++)
+            {
+                float scale = i == _today ? 1f + 0.035f * Mathf.Sin(Time.unscaledTime * 3.2f) : 1f;
+                tiles[i].transform.localScale = new Vector3(scale, scale, 1f);
+            }
+        }
 
         public override ScreenId Id => ScreenId.Calendar;
-        public override bool IsPopup => true;
 
         void Awake()
         {
@@ -34,7 +47,12 @@ namespace BottleSort.UI
             dimmer.onClick.AddListener(Close);
             claimButton.onClick.AddListener(() =>
             {
-                if (_adOffer)
+                if (DailyRewards.CalendarClaimedToday(PlayerData.Current, DateTime.Now))
+                {
+                    if (scroll != null)
+                        scroll.Collapse(true);
+                }
+                else if (_adOffer)
                     ClaimDoubleForAd();
                 else
                     Claim(1);
@@ -43,11 +61,21 @@ namespace BottleSort.UI
                 Debug.LogWarning("[CalendarPopup] No AdChoiceButtons in the card, the ad x2 offer is off");
         }
 
-        protected override void OnOpen() => Refresh();
+        protected override void OnOpen()
+        {
+            Refresh();
+            if (scroll == null)
+                return;
+            if (DailyRewards.CalendarClaimedToday(PlayerData.Current, DateTime.Now))
+                scroll.Collapse(false);
+            else
+                scroll.Expand(false);
+        }
 
         public override void FillForEditor() => Refresh();
 
-        void Close() => Router.ClosePopup(this);
+        // Бонус стоит в навигации справа от Главной, поэтому меню приезжает слева.
+        void Close() => Router.Slide(ScreenId.Menu, -1);
 
         void Refresh()
         {
@@ -59,6 +87,7 @@ namespace BottleSort.UI
             int claimedUpTo = claimedToday && next == 1 ? EconomyRules.CalendarDays : next - 1;
             int todayDay = claimedToday ? claimedUpTo : next;
 
+            _today = -1;
             for (int i = 0; i < amounts.Length; i++)
             {
                 int day = i + 1;
@@ -69,15 +98,19 @@ namespace BottleSort.UI
                 checks[i].SetActive(claimed);
                 todayGlows[i].SetActive(isToday && !claimed);
                 if (isToday && !claimed)
-                    tiles[i].SetColors(UiColors.Hex("#FFD957"), UiColors.Hex("#FF7A00"));
+                    _today = i;
+                if (isToday && !claimed)
+                    // Плитки — светлые карточки из набора, цвет только подкрашивает: сегодня золото, собрано — зелень.
+                    tiles[i].SetColors(UiColors.Hex("#FFF3B0"), UiColors.Hex("#FFC64A"));
                 else if (claimed)
-                    tiles[i].SetColors(UiColors.Hex("#17A523", 0.55f), UiColors.Hex("#0E6B17", 0.55f));
+                    tiles[i].SetColors(UiColors.Hex("#D8FFC4"), UiColors.Hex("#8FE07A"));
                 else
-                    tiles[i].SetColors(UiColors.Hex("#1A4A9A"), UiColors.Hex("#0A2560"));
+                    tiles[i].SetColors(Color.white, UiColors.Hex("#E3ECFF"));
             }
 
-            claimButton.interactable = !claimedToday;
-            claimGroup.alpha = claimedToday ? 0.55f : 1f;
+            // Уже забрали: кнопка «Завтра ещё» просто сворачивает свиток
+            claimButton.interactable = !claimedToday || scroll != null;
+            claimGroup.alpha = claimedToday && scroll == null ? 0.55f : 1f;
             // Зелёная — «×2 за рекламу», под ней обычное «Забрать». Без второй кнопки — просто «Забрать».
             if (claimedToday || adChoice == null)
             {
@@ -114,6 +147,8 @@ namespace BottleSort.UI
                 return;
             UiFeedback.Play(UiSound.Coin);
             Refresh();
+            if (scroll != null)
+                Tweens.Delay(this, "scroll", 0.7f, () => scroll.Collapse(true));
         }
     }
 }

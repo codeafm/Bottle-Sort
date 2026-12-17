@@ -9,26 +9,25 @@ namespace BottleSort.UI
 {
     public sealed class MainMenuScreen : UiScreen
     {
-        public const int TotalLevels = 2000;
+        public const int TotalLevels = LevelParams.LastPrebuiltLevel;
 
         const float IntroShortSpeed = 1.8f;
 
         static readonly string[] HeroLayouts = { "CCB", "KPPK", "YORR", "GLG", "BBCB" };
 
         [SerializeField] Button settingsButton;
+        [SerializeField] Button profileButton;
+        [SerializeField] Button levelsButton;
+        // Сундук за звёзды: сколько из 30 уже набрано до следующего.
+        [SerializeField] Button chestButton;
+        [SerializeField] RectTransform chestFill;
+        [SerializeField] TMP_Text chestProgress;
         [SerializeField] Button coinsButton;
         [SerializeField] TMP_Text coins;
         [SerializeField] Button giftButton;
-        [SerializeField] Button bonusButton;
-        [SerializeField] Button luckButton;
         [SerializeField] GameObject giftBadge;
-        [SerializeField] GameObject luckBadge;
-        [SerializeField] TMP_Text luckCount;
         [SerializeField] Button playButton;
         [SerializeField] LocalizedText playLevel;
-        [SerializeField] Button levelsButton;
-        [SerializeField] LocalizedText levelsProgress;
-        [SerializeField] Button shopButton;
         [SerializeField] BottleStubView[] heroBottles;
         [SerializeField] Toast toast;
         // Появление элементов меню после заставки и после игры; при переходах внутри сцены не играет.
@@ -43,15 +42,19 @@ namespace BottleSort.UI
 
         void Awake()
         {
+            toast.MakeCompact(820f);
             settingsButton.onClick.AddListener(() => Router.ShowPopup(ScreenId.Settings));
-            // Как во Flutter: тап по монетам или зелёному «+» — монеты за рекламу. В магазин ведёт своя кнопка.
-            coinsButton.onClick.AddListener(OfferCoinsForAd);
-            shopButton.onClick.AddListener(() => Router.Show(ScreenId.Shop));
+            profileButton.onClick.AddListener(() => Router.Show(ScreenId.Profile));
             levelsButton.onClick.AddListener(() => Router.Show(ScreenId.Levels));
+            chestButton.onClick.AddListener(() =>
+            {
+                int left = EconomyRules.StarsPerChest - PlayerData.Current.TotalStars % EconomyRules.StarsPerChest;
+                toast.Show(Loc.Format("toast_chest_left", left));
+            });
+            // Как во Flutter: тап по монетам или зелёному «+» — монеты за рекламу. Магазин — во вкладке снизу.
+            coinsButton.onClick.AddListener(OfferCoinsForAd);
             playButton.onClick.AddListener(() => Router.PlayLevel(PlayerData.Current.highestUnlocked));
             giftButton.onClick.AddListener(OpenDailyGift);
-            bonusButton.onClick.AddListener(() => Router.ShowPopup(ScreenId.Calendar));
-            luckButton.onClick.AddListener(() => Router.ShowPopup(ScreenId.Wheel));
         }
 
         void OnEnable() => PlayerData.Changed += Refresh;
@@ -91,11 +94,11 @@ namespace BottleSort.UI
             var data = PlayerData.Current;
             coins.text = Loc.Number(data.coins);
             playLevel.SetKey("menu_play_level", data.highestUnlocked);
-            levelsProgress.SetKey("menu_levels_progress", data.highestUnlocked, TotalLevels);
-            // Красная «1» — подарок дня ещё не забран, жёлтое число — бесплатные вращения колеса.
+            int collected = data.TotalStars % EconomyRules.StarsPerChest;
+            chestProgress.text = $"{collected}/{EconomyRules.StarsPerChest}";
+            chestFill.anchorMax = new Vector2(collected / (float)EconomyRules.StarsPerChest, 1f);
+            // Красная «1» — подарок дня ещё не забран. Вращения колеса показывает нижняя навигация.
             giftBadge.SetActive(DailyRewards.GiftAvailable(data, DateTime.Now));
-            luckBadge.SetActive(data.wheelSpins > 0);
-            luckCount.text = data.wheelSpins.ToString();
         }
 
         const int FlyingCoins = 8;
@@ -146,9 +149,11 @@ namespace BottleSort.UI
                 UiFeedback.Play(UiSound.Coin);
                 return;
             }
-            CoinFlight.Fly((RectTransform)transform, template, from, CoinsTarget.position, FlyingCoins, index =>
+            CoinFlight.Fly((RectTransform)transform, template, from, CoinsTarget.position, CoinsTarget, FlyingCoins, index =>
             {
-                UiFeedback.Play(UiSound.Coin);
+                // В звуке уже звенит горсть монет, поэтому он один на всю стаю.
+                if (index == 0)
+                    UiFeedback.Play(UiSound.Coin);
                 int shown = before + (after - before) * (index + 1) / FlyingCoins;
                 coins.text = Loc.Number(shown);
                 if (index == FlyingCoins - 1)

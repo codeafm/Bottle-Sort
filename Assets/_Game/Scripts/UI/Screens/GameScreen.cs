@@ -20,6 +20,7 @@ namespace BottleSort.UI
         [SerializeField] TutorialDirector tutorial;
         [SerializeField] Toast toast;
         [SerializeField] FeatureCard featureCard;
+        [SerializeField] GameSettingsMenu settingsMenu;
 
         int _level = 1;
         int _loadVersion;
@@ -47,6 +48,9 @@ namespace BottleSort.UI
         {
             public readonly List<int> Unlocked = new List<int>();
             public readonly List<(int bottle, int layers)> Revealed = new List<(int bottle, int layers)>();
+            public readonly List<int> Defused = new List<int>();
+            public readonly List<int> Exploded = new List<int>();
+            public readonly List<(int first, int second)> ChainsBroken = new List<(int first, int second)>();
         }
 
         PourAnimator _pour;
@@ -109,6 +113,11 @@ namespace BottleSort.UI
 
         public override bool OnBack()
         {
+            if (settingsMenu != null && settingsMenu.IsOpen)
+            {
+                settingsMenu.SetOpen(false);
+                return true;
+            }
             Router.Show(ScreenId.Menu);
             return true;
         }
@@ -125,6 +134,7 @@ namespace BottleSort.UI
             _selected = -1;
             _hintTarget = -1;
             hud.SetLevel(level);
+            hud.ShowInfo(false);
             hud.SetInfo(Loc.Get("hud_loading"), false);
             RefreshBoosters();
 
@@ -153,10 +163,15 @@ namespace BottleSort.UI
             _guide = generated.IsTutorial ? HandmadeLevels.CreateGuide(generated, _session) : null;
             int number = generated.Spec.Number;
             RescueCat.CurrentHero = RescueCast.IsRescue(number) ? RescueCast.CharacterOf(number) : RescueCast.Mascot;
+            // Ткань и ящик чередуются: на чётных уровнях та же ловушка — деревянный ящик.
+            BottleSort.Gameplay.TrapArt.CrateMode = number % 2 == 0;
+            // Лёд и каменное кольцо тоже чередуются: каждый третий уровень со льдом — камень.
+            BottleSort.Gameplay.TrapArt.StoneMode = number % 3 == 0;
             field.Build(_session.State);
             tutorial.SetHandScale(field.Scale / 2.5f);
             _ready = true;
 
+            hud.ShowInfo(generated.IsTutorial);
             hud.SetInfo(DefaultInfo(), false);
             RefreshHud(false);
             RefreshBoosters();
@@ -215,7 +230,32 @@ namespace BottleSort.UI
             var state = _session.State;
             hud.SetProgress(CollectedColors(state), state.CountColors(), animated);
             hud.SetMoves(_session.MovesMade, !_session.IsTutorial);
+            hud.SetMovesLeft(_session.HasMoveLimit, _session.MoveLimit - _session.MovesMade);
             hud.SetStars(_session.Stars);
+            // В браузере фоновых потоков нет: там подсказку ищем только по нажатию, иначе каждый ход подтормаживал бы.
+            if (!Services.WebPlatform.IsWeb)
+                PrepareHint();
+        }
+
+        // Подсказку считаем заранее, пока игрок думает: на сложных уровнях поиск хода идёт секунду-две,
+        // и если начинать его по нажатию, кнопка кажется мёртвой.
+        Task<Move?> _hintTask;
+        string _hintKey;
+
+        void PrepareHint()
+        {
+            if (_session == null || _finished)
+                return;
+            var snapshot = _session.State.Clone();
+            string key = LevelDatabase.EncodeBottles(snapshot);
+            if (key == _hintKey && _hintTask != null)
+                return;
+            _hintKey = key;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            _hintTask = Task.FromResult(Solver.Hint(snapshot, SolverOptions.Quick(20_000)));
+#else
+            _hintTask = Task.Run(() => Solver.Hint(snapshot, SolverOptions.Quick(60_000)));
+#endif
         }
 
         // Фигурка засчитывает каждый налитый по рецепту цвет, а не «одноцветную бутылку»
@@ -282,6 +322,7 @@ namespace BottleSort.UI
             {
                 Deselect();
                 UiFeedback.Play(UiSound.Deselect);
+                Haptics.Rigid(0.5f);
                 return;
             }
 
@@ -344,13 +385,34 @@ namespace BottleSort.UI
                     changes.Unlocked.Add(i);
                 if (before[i].HiddenCount > state[i].HiddenCount)
                     changes.Revealed.Add((i, before[i].HiddenCount - state[i].HiddenCount));
+                if (state[i].Exploded && !before[i].Exploded)
+                    changes.Exploded.Add(i);
+                else if (before[i].Fuse > 0 && state[i].Fuse == 0)
+                    changes.Defused.Add(i);
+                else if (before[i].Fuse != state[i].Fuse)
+                    GameEvents.RaiseBombTicked(i, state[i].Fuse);
+                if (before.IsChained(i) && !state.IsChained(i))
+                {
+                    int partner = PartnerOf(state, i);
+                    if (partner > i || partner < 0)
+                        changes.ChainsBroken.Add((i, partner));
+                }
             }
             return changes;
+        }
+
+        static int PartnerOf(LevelState state, int index)
+        {
+            for (int i = 0; i < state.BottleCount; i++)
+                if (i != index && state[i].Chain == state[index].Chain)
+                    return i;
+            return -1;
         }
 
         void AfterMove(Move move, MoveOutcome outcome, MoveChanges changes)
         {
             hud.SetMoves(_session.MovesMade, !_session.IsTutorial);
+            hud.SetMovesLeft(_session.HasMoveLimit, _session.MoveLimit - _session.MovesMade);
             hud.SetStars(_session.Stars);
             // Лёд тает с каждым ходом сразу, а замки и галочки — когда налив закончится.
             MeltIdleIce();
@@ -358,6 +420,8 @@ namespace BottleSort.UI
 
             if (_session.IsWon)
                 _finished = true;
+            else if (_session.IsBombExploded)
+                OnBombExploded();
             else if (_session.IsOutOfMoves)
                 OnOutOfMoves();
             else
@@ -442,10 +506,30 @@ namespace BottleSort.UI
             }
             foreach (var (bottle, layers) in changes.Revealed)
                 GameEvents.RaiseHiddenRevealed(bottle, layers);
+            foreach (int bottle in changes.Defused)
+            {
+                WorldViewAt(bottle)?.PlayBombDefused();
+                GameEvents.RaiseBombDefused(bottle);
+            }
+            foreach (var (first, second) in changes.ChainsBroken)
+            {
+                WorldViewAt(first)?.PlayChainBroken();
+                WorldViewAt(second)?.PlayChainBroken();
+                GameEvents.RaiseChainBroken(first, second);
+            }
+            foreach (int bottle in changes.Exploded)
+            {
+                WorldViewAt(bottle)?.PlayBombExploded();
+                GameEvents.RaiseBombExploded(bottle);
+            }
 
             if (_guide == null)
             {
-                if (outcome.UncoveredAny)
+                if (outcome.DefusedAny)
+                    toast.ShowKey("toast_defused", 1.5f);
+                else if (changes.ChainsBroken.Count > 0)
+                    toast.ShowKey("toast_chain_broken", 1.5f);
+                else if (outcome.UncoveredAny)
                     toast.ShowKey("toast_uncovered", 1.5f);
                 else if (outcome.UnlockedAny)
                     toast.ShowKey("toast_unlocked", 1.5f);
@@ -478,6 +562,7 @@ namespace BottleSort.UI
             var bottle = _session.State[index];
             bool completed = BottleField.LooksCompleted(bottle, _session.State.Unit);
             slot.View.Show(bottle, _session.State.Unit);
+            WorldViewAt(index)?.SetChained(_session.State.IsChained(index), _session.State[index].Chain);
             slot.View.SetCompleted(completed, animated);
             slot.SetDone(completed, animated);
         }
@@ -515,6 +600,14 @@ namespace BottleSort.UI
                     toast.ShowKey("toast_figure_no_pour", 1.8f);
                 return;
             }
+            if (error == MoveError.SourceChained)
+            {
+                field.SlotAt(index).Shake();
+                GameEvents.RaiseInvalidMove(error);
+                if (_guide == null)
+                    toast.ShowKey("toast_chained", 1.8f);
+                return;
+            }
             // Пустая или уже собранная бутылка без выбора — просто ничего не происходит.
             if (error != MoveError.SourceLocked && error != MoveError.SourceFrozen && error != MoveError.SourceCovered)
                 return;
@@ -550,6 +643,7 @@ namespace BottleSort.UI
             slot.SetLifted(true);
             slot.View.SetGlow(BottleGlow.Selected);
             UiFeedback.Play(UiSound.Select);
+            Haptics.Rigid(0.75f);
             tutorial.OnSelectionChanged();
         }
 
@@ -630,10 +724,31 @@ namespace BottleSort.UI
                 return;
             }
 
-            _hintPending = true;
-            var snapshot = _session.State.Clone();
+            // Подсказка уже на поле — повторное нажатие не тратит новую, а просто напоминает, куда лить.
+            if (_hintTarget >= 0 && _selected >= 0)
+            {
+                field.SlotAt(_hintTarget)?.View.SetGlow(BottleGlow.Hint);
+                field.SlotAt(_selected)?.View.Shake();
+                return;
+            }
+
+            PrepareHint();
+            var task = _hintTask;
             var session = _session;
-            Move? hint = await Task.Run(() => Solver.Hint(snapshot, SolverOptions.Quick(60_000)));
+            if (!task.IsCompleted)
+            {
+                _hintPending = true;
+                toast.ShowKey("toast_hint_thinking", 1f);
+            }
+            Move? hint = null;
+            try
+            {
+                hint = await task;
+            }
+            catch (System.Exception error)
+            {
+                Debug.LogWarning("[Hint] " + error.Message);
+            }
             _hintPending = false;
             if (session != _session || IsBusy)
                 return;
@@ -718,6 +833,9 @@ namespace BottleSort.UI
                 }
                 data.Save();
                 RefreshBoosters();
+                // За подсказку смотрели рекламу — сразу её и показываем, второй раз нажимать не нужно.
+                if (booster == Booster.Hint)
+                    Hint();
             });
         }
 
@@ -762,6 +880,7 @@ namespace BottleSort.UI
                 case MoveError.SourceFrozen: return "err_frozen";
                 case MoveError.TargetCovered:
                 case MoveError.SourceCovered: return "err_covered";
+                case MoveError.SourceChained: return "err_chained";
                 default: return null;
             }
         }

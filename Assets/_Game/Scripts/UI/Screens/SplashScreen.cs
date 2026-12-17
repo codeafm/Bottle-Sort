@@ -1,13 +1,16 @@
 using System.Threading.Tasks;
+using System.Collections.Generic;
 using BottleSort.Core;
+using BottleSort.Gameplay;
 using BottleSort.Services;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace BottleSort.UI
 {
-    // Заставка из Splash.dc.html: логотип влетает, бутылка наклоняется и непрерывно наливает в бутылку на полке,
-    // потом золотое свечение и звёздочки. При запуске игры сначала идёт интро студии (BrandIntro), потом заставка
+    // Заставка: логотип влетает, на полке две настоящие бутылки с поля, и одна переливается в другую ровно как в игре —
+    // наклон, струя, пена, спираль, салют и пробка. Фон тёмный, без свечения. Нарисованные UI-бутылки остались
+    // только для превью в редакторе и снимков, если шаблон бутылки поля не задан. При запуске игры сначала идёт интро студии (BrandIntro), потом заставка
     // не меньше одного полного круга налива (4.5 с), пока грузятся меню и уровень игрока; полоса идёт в такт
     // этому времени, на полной бутылке — «Готово!», и заставка спокойно уходит (outro), а не обрывается.
     public sealed class SplashScreen : UiScreen
@@ -24,7 +27,6 @@ namespace BottleSort.UI
         const float FillEnd = 3.45f;
         const float StreamDrop = 0.25f;
         const float UntiltEnd = 3.85f;
-        const float GlowIn = 0.3f;
         // Круг начинается чуть раньше заставки, чтобы к концу минимального показа бутылка стояла полной.
         const float StartOffset = -0.3f;
         // На сколько градусов бутылка в покое прямее, чем при наливе (угол налива — тот, что в префабе).
@@ -62,6 +64,8 @@ namespace BottleSort.UI
         [SerializeField] IdleMotion barShine;
         [SerializeField] ScreenMotion outro;
         [SerializeField] BrandIntro brandIntro;
+        // Шаблон BottleViewAdapter — та же бутылка, что на поле
+        [SerializeField] MonoBehaviour worldBottle;
 
         // Интро студии — один раз за запуск игры.
         static bool _introShown;
@@ -81,6 +85,16 @@ namespace BottleSort.UI
         bool _frozen;
         bool _waitingIntro;
 
+        const float WorldFirstPour = 0.45f;
+        // Сколько ждать после налива, чтобы пробка успела сесть, прежде чем уходить
+        const float WorldSettle = 1.4f;
+        BottleViewAdapter _worldPourer;
+        BottleViewAdapter _worldTarget;
+        PourAnimator _animator;
+        float _nextPourAt;
+        float _filledAt = -1f;
+        static readonly int[] NoLayers = new int[0];
+
         public bool IsReady => _leaving;
         // Для снимков налива: идёт ли ещё интро студии и сколько секунд прошло от начала круга налива.
         public bool IsPlayingIntro => _waitingIntro;
@@ -90,7 +104,7 @@ namespace BottleSort.UI
         public void ShowPourFrame(float time) => Pose(time, false);
 
         public override ScreenId Id => ScreenId.Splash;
-        public override Theme? BackdropTheme => Theme.Violet;
+        public override Theme? BackdropTheme => Theme.Navy;
 
         protected override void OnOpen()
         {
@@ -125,7 +139,10 @@ namespace BottleSort.UI
             _burstCycle = -1;
             _soundCycle = -1;
             AnimateLogo();
-            Pose(_pourTime, false);
+            if (worldBottle != null && Application.isPlaying)
+                SetupWorldBottles();
+            else
+                Pose(_pourTime, false);
             if (AudioService.Instance != null)
                 AudioService.Instance.PlayMusic(MusicTrack.Menu);
         }
@@ -153,7 +170,10 @@ namespace BottleSort.UI
                 return;
 
             _pourTime += dt;
-            Pose(_pourTime, true);
+            if (_worldTarget != null)
+                UpdateWorldPour();
+            else
+                Pose(_pourTime, true);
 
             // Полоса идёт в такт показу и лишь к концу мягко замедляется; быстрая загрузка её не подгоняет.
             float time = Mathf.Clamp01(_elapsed / MinTime);
@@ -167,7 +187,10 @@ namespace BottleSort.UI
             loadingLabel.SetArgs(Mathf.RoundToInt(_shownProgress * 100f));
 
             // «Готово!» — когда и полоса дошла, и бутылка стоит полной (обычно это совпадает: круг = минимальный показ).
-            if (_shownProgress >= 1f && _pourTime >= 0f && Phase(_pourTime) >= UntiltEnd)
+            bool bottleFull = _worldTarget != null
+                ? _filledAt >= 0f && _elapsed - _filledAt >= WorldSettle
+                : _pourTime >= 0f && Phase(_pourTime) >= UntiltEnd;
+            if (_shownProgress >= 1f && bottleFull)
                 Ready();
         }
 
@@ -218,6 +241,68 @@ namespace BottleSort.UI
                 shine.anchoredPosition.y), Ease.InOutSine);
         }
 
+        // Бутылки поля встают на полку рядом, по центру, где стояла нарисованная
+        void SetupWorldBottles()
+        {
+            var targetRect = (RectTransform)target.transform;
+            float half = targetRect.rect.width * 0.8f;
+            _worldTarget = CreateWorldBottle(targetRect, new Vector2(half, 0f));
+            _worldPourer = CreateWorldBottle(targetRect, new Vector2(-half, 0f));
+            var pourerRoot = pourer.transform.parent;
+            pourerRoot.gameObject.SetActive(false);
+            target.gameObject.SetActive(false);
+            stream.gameObject.SetActive(false);
+            ripple.gameObject.SetActive(false);
+            sparks.gameObject.SetActive(false);
+
+            _animator = new GameObject("Splash Pour").AddComponent<PourAnimator>();
+            _animator.StreamStarted += (from, to) => PlaySound(UiSound.Pour, 1f, PourShare);
+            _filledAt = -1f;
+            _nextPourAt = WorldFirstPour;
+            FillWorldBottles();
+        }
+
+        BottleViewAdapter CreateWorldBottle(RectTransform place, Vector2 offset)
+        {
+            var adapter = (BottleViewAdapter)Instantiate(worldBottle, place.parent);
+            var rect = adapter.Root;
+            rect.anchorMin = place.anchorMin;
+            rect.anchorMax = place.anchorMax;
+            rect.pivot = place.pivot;
+            rect.sizeDelta = place.sizeDelta;
+            rect.anchoredPosition = place.anchoredPosition + offset;
+            rect.localRotation = Quaternion.identity;
+            rect.localScale = Vector3.one;
+            adapter.View.SetShape(BottleShapeIds.Classic);
+            return adapter;
+        }
+
+        static int WorldColor => Palette.Red;
+
+        void FillWorldBottles()
+        {
+            int color = WorldColor;
+            _worldPourer.View.SetLayers(new[] { color, color, color, color }, Capacity);
+            _worldTarget.View.SetLayers(NoLayers, Capacity);
+            _worldTarget.View.SetState(BottleVisualState.Normal, true);
+        }
+
+        // Налив один раз: полная бутылка с пробкой стоит, пока догружается меню (заказчик не хочет второго цвета)
+        void UpdateWorldPour()
+        {
+            if (_animator.IsPlaying || _filledAt >= 0f || _elapsed < _nextPourAt)
+                return;
+            int color = WorldColor;
+            var full = new List<int> { color, color, color, color };
+            _nextPourAt = float.MaxValue;
+            _animator.Play(_worldPourer.View, _worldTarget.View, NoLayers, 0, full, 0, () =>
+            {
+                _worldTarget.View.PlayCompleted();
+                PlaySound(UiSound.BottleComplete, 1f, CompleteShare);
+                _filledAt = _elapsed;
+            });
+        }
+
         // После заставки всегда меню, и в первый запуск тоже (решение заказчика).
         void Leave() => Router.Show(ScreenId.Menu);
 
@@ -252,14 +337,12 @@ namespace BottleSort.UI
                 // Смена цвета: прошлый цвет в полной бутылке тает, наливающая наполняется новым.
                 float k = Smooth(0f, RefillEnd, p);
                 target.ShowLiquid(Order[(cycle - 1) % Order.Length], Capacity, Capacity, 1f - k);
-                target.SetCompletedGlow(1f - k);
                 pourer.ShowLiquid(color, Capacity, Capacity, k);
             }
             else
             {
                 target.ShowLiquid(color, Capacity, fill);
                 pourer.ShowLiquid(color, Capacity, Capacity - fill);
-                target.SetCompletedGlow(Mathf.InverseLerp(FillEnd, FillEnd + GlowIn, p));
             }
 
             // Струя: голова бежит от горлышка вниз к поверхности, в конце хвост отрывается и догоняет её.
@@ -290,7 +373,7 @@ namespace BottleSort.UI
             if (p >= FillEnd && _burstCycle != cycle)
             {
                 _burstCycle = cycle;
-                Burst();
+                Burst(color);
                 PlaySound(UiSound.BottleComplete, 1f, CompleteShare);
             }
         }
@@ -318,24 +401,30 @@ namespace BottleSort.UI
                 audio.Play(sound, pitch, share);
         }
 
-        void Burst()
+        // Водяной салют: капли цвета жидкости разлетаются кругом и опадают, как брызги на поле
+        void Burst(byte color)
         {
             int count = sparks.childCount;
+            var liquid = UiColors.Liquid(color, 1);
             for (int i = 0; i < count; i++)
             {
                 var spark = (RectTransform)sparks.GetChild(i);
                 float angle = i / (float)count * Mathf.PI * 2f;
-                var to = new Vector2(Mathf.Cos(angle) * 80f, Mathf.Sin(angle) * 90f) * mockupScale;
+                var spread = new Vector2(Mathf.Cos(angle) * 110f, Mathf.Sin(angle) * 90f + 60f) * mockupScale;
                 var group = spark.GetComponent<CanvasGroup>();
+                var image = spark.GetComponent<Image>();
+                if (image != null)
+                    image.color = i % 3 == 0 ? Color.Lerp(liquid, Color.white, 0.5f) : liquid;
                 spark.anchoredPosition = Vector2.zero;
                 spark.localScale = Vector3.one * 0.3f;
                 group.alpha = 0f;
-                Tweens.Run(spark, "burst", 0.9f, t =>
+                Tweens.Run(spark, "burst", 1f, t =>
                 {
-                    spark.anchoredPosition = Vector2.Lerp(Vector2.zero, to, t);
-                    spark.localScale = Vector3.one * Mathf.Lerp(0.3f, 1f, t);
-                    group.alpha = t < 0.25f ? t / 0.25f : 1f - (t - 0.25f) / 0.75f;
-                }, Ease.OutCubic, null, (i % 3) * 0.06f);
+                    float fall = 160f * t * t * mockupScale;
+                    spark.anchoredPosition = spread * Easing.Apply(Ease.OutCubic, t) - new Vector2(0f, fall);
+                    spark.localScale = Vector3.one * Mathf.Lerp(0.8f, 1.5f, t);
+                    group.alpha = t < 0.15f ? t / 0.15f : 1f - (t - 0.15f) / 0.85f;
+                }, Ease.Linear, null, (i % 3) * 0.05f);
             }
         }
     }

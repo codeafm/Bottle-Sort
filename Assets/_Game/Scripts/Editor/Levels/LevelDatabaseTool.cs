@@ -10,14 +10,15 @@ using Debug = UnityEngine.Debug;
 
 namespace BottleSort.Editor.Levels
 {
-    // Собирает базу уровней 1–2000 с отбором по сложности, проверяет её и пишет отчёт.
+    // Собирает базу уровней 1–2500 с отбором по сложности, проверяет её и пишет отчёт.
     // Меню BottleSort/Levels/Build Database или batchmode:
-    //   Unity -batchmode -projectPath . -executeMethod BottleSort.Editor.Levels.LevelDatabaseTool.BuildFromCommandLine [-levelsTo 2000]
+    //   Unity -batchmode -projectPath . -executeMethod BottleSort.Editor.Levels.LevelDatabaseTool.BuildFromCommandLine [-levelsTo 2500] [-levelsFrom 2000]
+    // С -levelsFrom уровни до него берутся из готовой базы как есть, пересобирается только хвост.
     // С ключом -auditOnly (или меню Audit Database) база не пересобирается: только проверки, замеры и отчёт по готовой.
     public static class LevelDatabaseTool
     {
         public const string DatabasePath = "Assets/_Game/Levels/Resources/LevelDatabase.txt";
-        public const int LevelCount = 2000;
+        public const int LevelCount = LevelParams.LastPrebuiltLevel;
         const string ReportPath = "Docs/LEVELS_REPORT.md";
         const string CsvPath = "Docs/levels_curve.csv";
         const string PngPath = "Docs/levels_curve.png";
@@ -33,6 +34,38 @@ namespace BottleSort.Editor.Levels
             EditorUtility.DisplayDialog("Level database", violations == 0
                 ? "Все уровни прошли проверки. Отчёт: " + ReportPath
                 : $"Нарушений: {violations}. Подробности в {ReportPath}", "OK");
+        }
+
+        // Пересобирает только «жадные» уровни (одна пустая) и недостающие, остальные остаются как в базе, затем аудит.
+        public static void RebuildTightFromCommandLine()
+        {
+            var database = LevelDatabase.Parse(File.ReadAllText(DatabasePath));
+            var levels = new List<GeneratedLevel>();
+            int rebuilt = 0;
+            for (int number = 1; number <= LevelCount; number++)
+            {
+                var spec = LevelParams.SpecFor(number);
+                bool tight = spec.Type == LevelType.Normal && LevelParams.EmptyStyleOf(number, spec.Tier) == LevelParams.EmptyStyle.Tight;
+                if (database.Contains(number) && !tight)
+                {
+                    levels.Add(database.Get(number));
+                    continue;
+                }
+                try
+                {
+                    levels.Add(LevelAudit.BuildWithRetries(number));
+                    rebuilt++;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"[Levels] L{number}: {e.Message}");
+                }
+            }
+            File.WriteAllText(DatabasePath, LevelDatabase.Write(levels, database.GenVersion, database.BuildSeconds));
+            AssetDatabase.ImportAsset(DatabasePath);
+            Debug.Log($"[Levels] rebuilt {rebuilt} tight or missing levels");
+            int violations = Run(LevelCount, false);
+            EditorApplication.Exit(violations == 0 ? 0 : 1);
         }
 
         // Достраивает уровни, которых нет в базе (не собрались при полной сборке), не трогая остальные
@@ -58,17 +91,15 @@ namespace BottleSort.Editor.Levels
 
         public static void BuildFromCommandLine()
         {
-            int to = LevelCount;
             var args = Environment.GetCommandLineArgs();
-            int at = Array.IndexOf(args, "-levelsTo");
-            if (at >= 0 && at + 1 < args.Length)
-                to = int.Parse(args[at + 1]);
+            int to = IntArg(args, "-levelsTo", LevelCount);
+            int from = IntArg(args, "-levelsFrom", 1);
 
             bool rebuild = Array.IndexOf(args, "-auditOnly") < 0;
             int violations;
             try
             {
-                violations = Run(to, rebuild);
+                violations = Run(to, rebuild, from);
             }
             catch (Exception e)
             {
@@ -79,7 +110,13 @@ namespace BottleSort.Editor.Levels
             EditorApplication.Exit(violations == 0 ? 0 : 1);
         }
 
-        static int Run(int to, bool rebuild)
+        static int IntArg(string[] args, string name, int fallback)
+        {
+            int at = Array.IndexOf(args, name);
+            return at >= 0 && at + 1 < args.Length ? int.Parse(args[at + 1]) : fallback;
+        }
+
+        static int Run(int to, bool rebuild, int from = 1)
         {
             var clock = Stopwatch.StartNew();
             var failures = new List<LevelIssue>();
@@ -88,15 +125,23 @@ namespace BottleSort.Editor.Levels
             if (rebuild)
             {
                 int lastLogged = 0;
-                levels = LevelAudit.Build(1, to, failures, done =>
+                var kept = new List<GeneratedLevel>();
+                double keptSeconds = 0;
+                if (from > 1)
+                {
+                    var database = LevelDatabase.Parse(File.ReadAllText(DatabasePath));
+                    kept = database.Levels.Where(n => n < from).OrderBy(n => n).Select(n => database.Get(n)).ToList();
+                    keptSeconds = database.BuildSeconds;
+                }
+                levels = LevelAudit.Build(from, to, failures, done =>
                 {
                     if (done / 100 > lastLogged / 100)
                     {
                         lastLogged = done;
-                        Debug.Log($"[Levels] built {done}/{to}, {clock.Elapsed.TotalSeconds:F0} s");
+                        Debug.Log($"[Levels] built {done}/{to - from + 1}, {clock.Elapsed.TotalSeconds:F0} s");
                     }
-                });
-                buildSeconds = clock.Elapsed.TotalSeconds;
+                }, previous: kept);
+                buildSeconds = keptSeconds + clock.Elapsed.TotalSeconds;
             }
             else
             {
@@ -128,24 +173,24 @@ namespace BottleSort.Editor.Levels
             return violations;
         }
 
-        // Уровни после 2000 строятся на устройстве без отбора по сложности (первый подходящий кандидат).
+        // Уровни после готовой базы строятся на устройстве без отбора по сложности (первый подходящий кандидат).
         // Меряем худшие случаи в одном потоке, как это будет в фоне на телефоне.
         static List<LevelReport.Timing> MeasureOnTheFly()
         {
             var cases = new (string label, int[] levels)[]
             {
-                ("обычный, 2001+", new[] { 2001, 2002, 2003, 2004, 2006 }),
-                ("особый (смесь форм, бывает 5 слоёв)", new[] { 2010, 2020, 2030, 2040, 2060 }),
-                ("большая колба", new[] { 2005, 2015, 2035, 2045, 2055 }),
-                ("спасение", new[] { 2028, 2078, 2128, 2178, 2228 }),
-                ("босс «испытание цветом» (12 цветов)", new[] { 2025, 2125, 2225, 2325, 2425 }),
-                ("босс «ловушка»", new[] { 2050, 2150, 2250, 2350, 2450 }),
-                ("босс с лимитом ходов (нужны метрики)", new[] { 2075, 2175, 2275, 2375, 2475 }),
-                ("босс главы (3 фишки, формы)", new[] { 2100, 2200, 2300, 2400, 2500 })
+                ("обычный, 2501+", new[] { 2501, 2502, 2503, 2504, 2506 }),
+                ("особый (смесь форм, бывает 5 слоёв)", new[] { 2510, 2520, 2530, 2540, 2560 }),
+                ("большая колба", new[] { 2505, 2515, 2535, 2545, 2555 }),
+                ("спасение", new[] { 2528, 2578, 2628, 2678, 2728 }),
+                ("босс «испытание цветом» (12 цветов)", new[] { 2525, 2625, 2725, 2825, 2925 }),
+                ("босс «ловушка»", new[] { 2550, 2650, 2750, 2850, 2950 }),
+                ("босс с лимитом ходов (нужны метрики)", new[] { 2575, 2675, 2775, 2875, 2975 }),
+                ("босс главы (3 фишки, формы)", new[] { 2600, 2700, 2800, 2900, 3000 })
             };
 
             var timings = new List<LevelReport.Timing>();
-            LevelGenerator.Generate(LevelParams.SpecFor(2001));
+            LevelGenerator.Generate(LevelParams.SpecFor(2501));
             foreach (var (label, numbers) in cases)
             {
                 double worst = 0, total = 0;
@@ -165,9 +210,9 @@ namespace BottleSort.Editor.Levels
 
         static string Notes() =>
             "Замер — в редакторе Unity (Mono, один поток). На телефоне 2020+ с IL2CPP ждём примерно ×1.5–3 медленнее. " +
-            "Поэтому уровни 1–2000 не генерируются на устройстве, а берутся из готовой базы " +
+            "Поэтому уровни 1–2500 не генерируются на устройстве, а берутся из готовой базы " +
             "`Assets/_Game/Levels/Resources/LevelDatabase.txt`: отбор по сложности требует метрик по 16 кандидатам, " +
-            "это секунды на уровень. Уровни 2001+ строятся на лету в фоне (`LevelLoader`, `Task.Run`), " +
+            "это секунды на уровень. Уровни 2501+ строятся на лету в фоне (`LevelLoader`, `Task.Run`), " +
             "следующий уровень готовится заранее, пока игрок смотрит на экран победы, и кешируется.";
 
         static void WriteCurve(IReadOnlyList<GeneratedLevel> levels, string path)

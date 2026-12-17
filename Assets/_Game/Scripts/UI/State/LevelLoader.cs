@@ -6,8 +6,8 @@ using UnityEngine;
 
 namespace BottleSort.UI
 {
-    // Уровни 1–2000 берём из готовой базы (Resources/LevelDatabase), обучающие 1–3 — из HandmadeLevels,
-    // а после 2000 строим генератором в фоне и заранее, пока игрок смотрит на экран победы.
+    // Уровни 1–2500 берём из готовой базы (Resources/LevelDatabase), обучающие 1–3 — из HandmadeLevels,
+    // а после 2500 строим генератором в фоне и заранее, пока игрок смотрит на экран победы.
     public static class LevelLoader
     {
         const string DatabaseResource = "LevelDatabase";
@@ -21,7 +21,12 @@ namespace BottleSort.UI
                 return task;
             // Resources можно трогать только из главного потока, поэтому базу читаем здесь, до Task.Run.
             var database = Database;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // В браузере потоков нет, Task.Run там не запускается никогда.
+            task = Task.FromResult(Build(level, database));
+#else
             task = Task.Run(() => Build(level, database));
+#endif
             Cache[level] = task;
             return task;
         }

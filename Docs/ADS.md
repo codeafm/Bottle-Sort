@@ -1,4 +1,4 @@
-# Реклама Bottle Sort (Yandex Mobile Ads 8.6)
+# Реклама Bottle Sort (Yandex Mobile Ads 8.7)
 
 ## Как устроено
 
@@ -122,4 +122,13 @@
 - `Assets/_Game/Scripts/Services/Ads/TrackingConsent.cs` + `Assets/Plugins/iOS/BSTrackingConsent.mm` — вопрос iOS о трекинге.
 - `Assets/_Game/Integrations/Yandex/YandexAdsService.cs` — вызовы SDK Яндекса.
 - `Assets/YandexMobileAds/Editor/*Dependencies.xml` — SDK и адаптеры медиации.
+- Плагин ставится из официальных `.unitypackage` (github.com/yandexmobile/yandex-ads-unity-plugin, lite + адаптеры
+  myTarget и Unity Ads). С 8.7 Android SDK лежит в репозитории `https://ads.maven.yandex.net/`, а не в Maven Central —
+  он прописан в `Assets/Plugins/Android/settingsTemplate.gradle`.
+- При обновлении плагина вернуть правку в `Assets/YandexMobileAds/Platforms/Android/BannerAdSizeUtils.cs`:
+  `FixedSizeMethodName = "fixed"`. В SDK метод называется `fixed`, плагин зовёт `fixedSize`, и баннер падает.
+- С 8.7 на iOS всё ставится через Swift Package Manager (Firebase уже был на SPM, а плагин Яндекса не даёт
+  смешивать SPM и CocoaPods). Podfile и `.xcworkspace` больше нет: собирать `Unity-iPhone.xcodeproj`
+  (`xcodebuild -project ... -skipPackagePluginValidation`). Пакет медиации Яндекса тянет архивы всех сетей,
+  в том числе Pangle на 137 МБ с медленного сервера; если скачивание оборвалось — просто повторить.
 - `Assets/Editor/YandexAds/skad_ids.xml` — SKAdNetwork для iOS (список: https://yastatic.net/pcode-static/skadnetwork/skadids.xml).

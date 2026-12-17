@@ -40,7 +40,7 @@ namespace BottleSort.UI.Editor
             Debug.Log("[SceneSnapshots] saved to " + OutputDir);
         }
 
-        static void Capture(string fileName)
+        internal static void Capture(string fileName)
         {
             var camera = Camera.main;
             var canvas = GameObject.Find("Canvas").GetComponent<Canvas>();

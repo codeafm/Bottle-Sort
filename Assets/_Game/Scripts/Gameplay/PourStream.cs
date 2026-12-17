@@ -2,15 +2,20 @@ using UnityEngine;
 
 namespace BottleSort.Gameplay
 {
-    // Струя от горлышка до поверхности плюс круги и капли там, где она входит в воду.
-    // Размеры при бутылке шириной 70 px: струя 13 px (в макете было 9, выглядело ниточкой), круги 26x9, капли 3–4 px.
+    // Струя от горлышка до поверхности и пена там, где она входит в воду, — как на видео заказчика:
+    // ровная струя (7 px при бутылке 70 px) падает с ускорением и так же обрывается сверху,
+    // у поверхности бурлит горка светлых пузырей и изредка подскакивает капля.
     public sealed class PourStream : MonoBehaviour
     {
         const float CssToWorld = 2f / 70f;
-        const float StreamWidth = 13f * CssToWorld;
-        const float StreamShareOfQuad = 0.34f;
-        const float GrowSeconds = 0.14f;
-        const float CutSeconds = 0.12f;
+        const float StreamWidth = 7f * CssToWorld;
+        const float StreamShareOfQuad = 0.8f;
+        const float GrowSeconds = 0.12f;
+        const float CutSeconds = 0.14f;
+        const float DropGravity = 620f;
+        const int DropCount = 2;
+        const int FoamCount = 7;
+        const float FoamGrowSeconds = 0.1f;
 
         static readonly int ColorId = Shader.PropertyToID("_Color");
         static readonly int LengthId = Shader.PropertyToID("_Length");
@@ -19,30 +24,26 @@ namespace BottleSort.Gameplay
         static readonly int WidthId = Shader.PropertyToID("_Width");
         static readonly int PeriodId = Shader.PropertyToID("_FlowPeriod");
         static readonly int SpeedId = Shader.PropertyToID("_FlowSpeed");
-
-        // Капли из макета: смещение в px за цикл, длительность, сдвиг фазы, размер
-        static readonly (Vector2 hop, float seconds, float delay, float size, bool white)[] Drops =
-        {
-            (new Vector2(-11f, 13f), 0.42f, 0f, 4f, false),
-            (new Vector2(10f, 11f), 0.38f, 0.15f, 3f, false),
-            (new Vector2(2f, 17f), 0.46f, 0.3f, 3f, true),
-        };
+        static readonly int ThinId = Shader.PropertyToID("_Thin");
 
         VfxArt art;
         Transform streamQuad;
         MeshRenderer streamRenderer;
         Material material;
-        SpriteRenderer[] ripples;
         SpriteRenderer[] drops;
+        SpriteRenderer[] foam;
         Vector3 top, bottom;
-        Color color, splashColor;
+        Color color, splashColor, foamColor;
         float scale = 1f;
         float time;
         float grow, cut;
+        float growTime, cutTime;
+        float foamShown;
         bool active, ending;
         int sortingOrder;
 
         public bool IsActive => active;
+        public bool HasReachedSurface => active && grow >= 1f;
 
         public static PourStream Create(Transform parent = null)
         {
@@ -61,7 +62,7 @@ namespace BottleSort.Gameplay
                 if (streamRenderer == null)
                     return;
                 streamRenderer.sortingOrder = value;
-                foreach (var r in ripples) r.sortingOrder = value + 1;
+                foreach (var f in foam) f.sortingOrder = value + 1;
                 foreach (var d in drops) d.sortingOrder = value + 2;
             }
         }
@@ -82,10 +83,13 @@ namespace BottleSort.Gameplay
             Build();
             color = liquid;
             splashColor = Color.Lerp(liquid, Color.white, 0.28f);
+            foamColor = Color.Lerp(liquid, Color.white, 0.16f);
             scale = Mathf.Max(0.1f, bottleScale);
             time = 0f;
             grow = Application.isPlaying ? 0f : 1f;
             cut = 0f;
+            growTime = cutTime = 0f;
+            foamShown = Application.isPlaying ? 0f : 1f;
             active = true;
             ending = false;
             gameObject.SetActive(true);
@@ -108,7 +112,7 @@ namespace BottleSort.Gameplay
             ending = true;
         }
 
-        // Для статичного кадра (скриншоты, превью): положение анимации кругов и капель
+        // Для статичного кадра (скриншоты, превью): положение анимации пены и капель
         public void SetTime(float seconds)
         {
             time = seconds;
@@ -121,11 +125,17 @@ namespace BottleSort.Gameplay
                 return;
             float dt = Time.deltaTime;
             time += dt;
-            grow = Mathf.Min(1f, grow + dt / GrowSeconds);
+            // Падает с ускорением, как настоящая струя: путь растёт как квадрат времени
+            growTime += dt;
+            grow = Mathf.Min(1f, Sq(growTime / GrowSeconds));
+            // Пена вырастает, пока льётся, и опадает, когда хвост струи ушёл в воду
+            bool feeding = grow >= 1f && cut < 1f;
+            foamShown = Mathf.MoveTowards(foamShown, feeding && !(ending && cut > 0.6f) ? 1f : 0f, dt / FoamGrowSeconds);
             if (ending)
             {
-                cut = Mathf.Min(1f, cut + dt / CutSeconds);
-                if (cut >= 1f)
+                cutTime += dt;
+                cut = Mathf.Min(1f, Sq(cutTime / CutSeconds));
+                if (cut >= 1f && foamShown <= 0f)
                 {
                     active = false;
                     gameObject.SetActive(false);
@@ -148,35 +158,65 @@ namespace BottleSort.Gameplay
             material.SetFloat(WidthId, StreamShareOfQuad);
             material.SetFloat(PeriodId, 24f * CssToWorld * scale);
             material.SetFloat(SpeedId, 24f * CssToWorld * scale / 0.28f);
+            material.SetFloat(ThinId, ending ? Mathf.Clamp01(cutTime / CutSeconds) : 0f);
 
-            // Брызги появляются, только когда струя долетела до воды
-            bool splashing = grow >= 1f && cut <= 0f;
-            for (int i = 0; i < ripples.Length; i++)
+            // Горка пузырей: середина выше, края ниже, каждый пузырь дышит в своём ритме
+            float foamEase = EaseOut(foamShown);
+            for (int i = 0; i < foam.Length; i++)
             {
-                float t = Mathf.Repeat(time / 0.5f + i * 0.5f, 1f);
-                var r = ripples[i];
-                r.enabled = splashing;
-                r.transform.position = bottom + new Vector3(0f, 0f, -0.01f);
-                r.transform.localScale = Vector3.one * Mathf.Lerp(0.35f, 1.5f, EaseOut(t)) * scale;
-                r.color = new Color(splashColor.r, splashColor.g, splashColor.b, Mathf.Lerp(0.95f, 0f, EaseOut(t)));
+                var f = foam[i];
+                f.enabled = foamShown > 0.01f;
+                if (!f.enabled)
+                    continue;
+                float across = (i + 0.5f) / foam.Length * 2f - 1f;
+                float wobble = Mathf.Sin(time * (9f + 5f * Hash(i, 3)) + 6.28f * Hash(i, 4));
+                float x = across * 8.5f + wobble * 0.8f;
+                float y = (1f - across * across) * 2.6f + 0.6f + wobble * 0.5f;
+                float size = Mathf.Lerp(5f, 7.5f, Hash(i, 5)) * (1f - 0.35f * Mathf.Abs(across)) * (1f + 0.1f * wobble);
+                f.transform.position = bottom + new Vector3(x, y, 0f) * (CssToWorld * scale) + new Vector3(0f, 0f, -0.01f);
+                f.transform.localScale = Vector3.one * (size / 4f) * scale * foamEase;
+                var c = i % 2 == 0 ? foamColor : Color.Lerp(foamColor, color, 0.5f);
+                f.color = new Color(c.r, c.g, c.b, foamEase);
             }
 
+            // Изредка из пены подскакивает капля и падает обратно
+            bool splashing = grow >= 1f && cut <= 0f;
             for (int i = 0; i < drops.Length; i++)
             {
-                var (hop, seconds, delay, _, white) = Drops[i];
-                float t = Mathf.Repeat((time + delay) / seconds, 1f);
-                float e = EaseOut(t);
-                var d = drops[i];
-                d.enabled = splashing;
-                d.transform.position = bottom + new Vector3(hop.x * e, hop.y * e, 0f) * CssToWorld * scale + new Vector3(0f, 0.04f * scale, -0.02f);
-                d.transform.localScale = Vector3.one * (Drops[i].size / 4f) * scale;
-                float a = t < 0.2f ? t / 0.2f : 1f - (t - 0.2f) / 0.8f;
-                var c = white ? Color.white : splashColor;
-                d.color = new Color(c.r, c.g, c.b, a);
+                float seconds = 0.4f + 0.15f * Hash(i, 0);
+                float cycleTime = time + seconds * i / drops.Length;
+                int cycle = Mathf.FloorToInt(cycleTime / seconds);
+                float t = cycleTime - cycle * seconds;
+                var velocity = new Vector2(Mathf.Lerp(-22f, 22f, Hash(i, cycle)), Mathf.Lerp(35f, 55f, Hash(i, cycle + 7)));
+                float size = Mathf.Lerp(2.2f, 3f, Hash(i, cycle + 13));
+                PlaceDrop(drops[i], splashing && Hash(i, cycle + 21) < 0.7f, velocity, t, t / seconds, size, false);
             }
         }
 
+        // Капля по дуге: скорость в px/с при бутылке шириной 70 px, падает обратно в воду
+        void PlaceDrop(SpriteRenderer drop, bool visible, Vector2 velocity, float t, float life, float size, bool white)
+        {
+            var offset = new Vector2(velocity.x * t, velocity.y * t - 0.5f * DropGravity * t * t);
+            drop.enabled = visible && offset.y > -2f;
+            if (!drop.enabled)
+                return;
+            drop.transform.position = bottom + (Vector3)(offset * CssToWorld * scale) + new Vector3(0f, 0.02f * scale, -0.02f);
+            drop.transform.localScale = Vector3.one * (size / 4f) * scale * Mathf.Lerp(1f, 0.6f, life);
+            float a = life < 0.12f ? life / 0.12f : Mathf.Clamp01(1f - (life - 0.55f) / 0.45f);
+            var c = white ? Color.white : splashColor;
+            drop.color = new Color(c.r, c.g, c.b, a);
+        }
+
+        static float Sq(float t) => Mathf.Clamp01(t) * Mathf.Clamp01(t);
+
         static float EaseOut(float t) => 1f - (1f - t) * (1f - t);
+
+        static float Hash(int a, int b)
+        {
+            uint h = (uint)(a * 374761393 + b * 668265263);
+            h = (h ^ (h >> 13)) * 1274126177u;
+            return (h ^ (h >> 16)) / (float)uint.MaxValue;
+        }
 
         void Build()
         {
@@ -193,10 +233,10 @@ namespace BottleSort.Gameplay
             material = new Material(art.streamShader) { name = "Pour Stream (instance)", hideFlags = HideFlags.DontSave };
             streamRenderer.sharedMaterial = material;
 
-            ripples = new SpriteRenderer[2];
-            for (int i = 0; i < ripples.Length; i++)
-                ripples[i] = CreateSprite("Ripple", art.rippleSprite);
-            drops = new SpriteRenderer[Drops.Length];
+            foam = new SpriteRenderer[FoamCount];
+            for (int i = 0; i < foam.Length; i++)
+                foam[i] = CreateSprite("Foam", art.dropSprite);
+            drops = new SpriteRenderer[DropCount];
             for (int i = 0; i < drops.Length; i++)
                 drops[i] = CreateSprite("Drop", art.dropSprite);
 

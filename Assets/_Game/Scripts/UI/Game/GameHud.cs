@@ -22,6 +22,10 @@ namespace BottleSort.UI
         [SerializeField] Sprite starOn;
         [SerializeField] Sprite starOff;
         [SerializeField] TMP_Text info;
+        // Лимит ходов: таблетка под плашкой уровня, только на уровнях с лимитом.
+        [SerializeField] GameObject movesLeftPill;
+        [SerializeField] UiGradient movesLeftBack;
+        [SerializeField] LocalizedText movesLeft;
         [SerializeField] RectTransform infoPill;
 
         float _progress;
@@ -40,7 +44,8 @@ namespace BottleSort.UI
 
         public void SetLevel(int level)
         {
-            levelNumber.text = level.ToString();
+            // Плашка одной строкой, как в референсе: «Уровень 24». Тип уровня — в теге, он спрятан, но текст держим.
+            levelNumber.text = Loc.Format("menu_play_level", level);
             var (top, bottom) = UiColors.TagOf(level);
             tagBackground.SetColors(top, bottom);
             if (HandmadeLevels.IsTutorial(level))
@@ -88,11 +93,35 @@ namespace BottleSort.UI
             moves.text = count.ToString();
         }
 
+        public void SetMovesLeft(bool limited, int left)
+        {
+            if (movesLeftPill == null)
+                return;
+            movesLeftPill.SetActive(limited);
+            if (!limited)
+                return;
+            movesLeft.SetKey("hud_moves_left", Mathf.Max(0, left));
+            bool low = left <= 3;
+            movesLeftBack.SetColors(low ? UiColors.Hex("#FF6E61") : UiColors.Hex("#3A4FB0"),
+                low ? UiColors.Hex("#C8231C") : UiColors.Hex("#1E2A70"));
+            var rect = movesLeftPill.transform;
+            Tweens.Kill(rect, "scale");
+            rect.localScale = Vector3.one;
+            if (low && Application.isPlaying)
+            {
+                rect.localScale = Vector3.one * 1.12f;
+                Tweens.Scale(rect, Vector3.one, 0.3f, Ease.OutBack);
+            }
+        }
+
         public void SetStars(int count)
         {
             for (int i = 0; i < stars.Length; i++)
                 stars[i].sprite = i < count ? starOn : starOff;
         }
+
+        // Подсказка-плашка нужна только на обучении, на обычных уровнях шапка как в референсе: монеты, уровень, настройки.
+        public void ShowInfo(bool visible) => info.transform.parent.gameObject.SetActive(visible);
 
         public void SetInfo(string text, bool animated = true)
         {

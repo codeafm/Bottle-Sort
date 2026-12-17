@@ -128,10 +128,10 @@ namespace BottleSort.Services
                 return;
             }
             SetBusy(true);
-            AudioListener.pause = true;
+            PauseForAd(true);
             service.ShowRewarded(watched =>
             {
-                AudioListener.pause = false;
+                PauseForAd(false);
                 SetBusy(false);
                 Analytics.RewardedAd(placement, watched ? "Досмотрел" : "Закрыл раньше");
                 done?.Invoke(watched);
@@ -150,6 +150,9 @@ namespace BottleSort.Services
             var service = Started;
             float now = Time.realtimeSinceStartup;
             var decision = Policy.Decide(level, PlayerData.Current.noAds, now);
+            // На Playgama частоту межстраничной решает площадка, своя минута между показами запрещена.
+            if (WebPlatform.IsWeb && decision == InterstitialDecision.NotDue)
+                decision = InterstitialDecision.Show;
             string skip = decision == InterstitialDecision.NotDue ? $"not due, {Policy.SecondsUntilDue(now):0} s left"
                 : decision == InterstitialDecision.Tutorial ? "tutorial"
                 : decision == InterstitialDecision.NoAds ? "no ads"
@@ -173,12 +176,12 @@ namespace BottleSort.Services
             Debug.Log($"[Ads] Interstitial after {after}: showing");
             Analytics.InterstitialAd(after, "Показана", level);
             SetBusy(true);
-            AudioListener.pause = true;
+            PauseForAd(true);
             service.ShowInterstitial(() =>
             {
                 // Минута до следующей — от закрытия рекламы: у игрока точно будет минута игры.
                 Policy.OnShown(Time.realtimeSinceStartup);
-                AudioListener.pause = false;
+                PauseForAd(false);
                 SetBusy(false);
                 then?.Invoke();
             });
@@ -189,6 +192,15 @@ namespace BottleSort.Services
         {
             var impression = AdImpression.Parse(format, rawData);
             Analytics.AdImpression(impression);
+        }
+
+        // В браузере на время ролика стоит и сама игра: Playgama требует паузу, а не только тишину.
+        static void PauseForAd(bool paused)
+        {
+            if (WebPlatform.IsWeb)
+                WebPlatform.SetAdPlaying(paused);
+            else
+                AudioListener.pause = paused;
         }
 
         // Пока идёт полноэкранная реклама, баннер прячем, чтобы он не висел поверх неё.
@@ -233,7 +245,8 @@ namespace BottleSort.Services
         // Пока Yandex ничего не показал в этом месте, там наши другие игры.
         static void UpdatePromo() => UpdatePromo(_bannerShown);
 
+        // В браузере ссылки на магазины приложений и чужую рекламу показывать нельзя.
         static void UpdatePromo(BannerPlacement placement) =>
-            PromoBanner.SetVisible(placement != BannerPlacement.None && !_yandexBannerLoaded[(int)placement]);
+            PromoBanner.SetVisible(!WebPlatform.IsWeb && placement != BannerPlacement.None && !_yandexBannerLoaded[(int)placement]);
     }
 }

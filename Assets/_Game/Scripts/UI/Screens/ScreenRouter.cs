@@ -28,7 +28,11 @@ namespace BottleSort.UI
         void Awake()
         {
             var data = PlayerData.Current;
-            Loc.Set(System.Enum.TryParse(data.language, out Language saved) ? saved : Loc.SystemDefault);
+            // На Playgama язык задаёт только площадка, выбор в настройках там скрыт.
+            if (Services.WebPlatform.TryGetLanguage(out var platformLanguage))
+                Loc.Set(platformLanguage);
+            else
+                Loc.Set(System.Enum.TryParse(data.language, out Language saved) ? saved : Loc.SystemDefault);
             foreach (var screen in screens)
             {
                 _byId[screen.Id] = screen;
@@ -70,7 +74,25 @@ namespace BottleSort.UI
             _current = next;
             next.Open(animated);
             RefreshBackdrop();
+            if (id != ScreenId.Splash)
+                Services.WebPlatform.SendGameReady();
             ScreenShown?.Invoke(next, animated);
+        }
+
+        // Переход по нижней навигации: экраны едут лентой. direction 1 — новый приезжает справа.
+        public void Slide(ScreenId id, int direction)
+        {
+            if (!_byId.TryGetValue(id, out var next) || _current == null || _current == next)
+            {
+                Show(id);
+                return;
+            }
+            CloseAllPopups(false);
+            _current.SlideOut(direction);
+            _current = next;
+            next.SlideIn(direction);
+            RefreshBackdrop();
+            ScreenShown?.Invoke(next, true);
         }
 
         public void ShowPopup(ScreenId id)

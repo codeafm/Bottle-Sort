@@ -6,7 +6,7 @@ using NUnit.Framework;
 
 namespace BottleSort.Tests
 {
-    // Готовая база уровней 1–2000 (Assets/_Game/Levels/Resources/LevelDatabase.txt).
+    // Готовая база уровней 1–2500 (Assets/_Game/Levels/Resources/LevelDatabase.txt).
     // Быстрые тесты смотрят выборку, длинные (категория Long, Explicit) — все уровни.
     public class LevelDatabaseTests
     {
@@ -34,17 +34,18 @@ namespace BottleSort.Tests
         [Test]
         public void HasAllLevelsOfCurrentVersion()
         {
-            Assert.AreEqual(2000, Database.Count);
+            Assert.AreEqual(LevelParams.LastPrebuiltLevel, Database.Count);
             Assert.AreEqual(LevelGenerator.CurrentGenVersion, Database.GenVersion);
-            for (int level = 1; level <= 2000; level++)
+            for (int level = 1; level <= LevelParams.LastPrebuiltLevel; level++)
                 Assert.IsTrue(Database.Contains(level), $"L{level}");
         }
 
         [Test]
         public void SampleLevels_ArePlayable()
         {
-            var sample = new HashSet<int> { 1, 2, 3, 4, 5, 8, 10, 13, 15, 18, 21, 25, 33, 41, 42, 61, 81, 101, 108, 201, 301, 2000 };
-            for (int level = 7; level <= 2000; level += 37)
+            var sample = new HashSet<int> { 1, 2, 3, 4, 5, 8, 10, 13, 15, 18, 21, 25, 33, 41, 42, 61, 81, 101, 108, 201, 301, 2000,
+                2001, 2101, 2201, 2500 };
+            for (int level = 7; level <= LevelParams.LastPrebuiltLevel; level += 37)
                 sample.Add(level);
 
             foreach (int number in sample)
@@ -72,7 +73,7 @@ namespace BottleSort.Tests
         [Test]
         public void EncodeDecode_RoundTrips()
         {
-            foreach (int number in new[] { 3, 8, 21, 45, 108, 328, 501, 650, 1500 })
+            foreach (int number in new[] { 3, 8, 21, 45, 108, 328, 501, 650, 1500, 2001, 2101, 2201, 2500 })
             {
                 var level = Database.Get(number);
                 var again = LevelDatabase.Decode(LevelDatabase.Encode(level));
@@ -88,17 +89,42 @@ namespace BottleSort.Tests
                 Assert.AreEqual(LevelDatabase.Encode(Database.Get(number)), LevelDatabase.Encode(LevelAudit.BuildOne(number)), $"L{number}");
         }
 
+        // Блок 2001–2500 сделан трудным: по базе он в среднем труднее, чем 1501–2000 (LEVEL_DESIGN §3.4).
+        [Test]
+        public void HardBlock_IsHarderThanThePreviousFiveHundred()
+        {
+            double Average(int from, int to, System.Func<GeneratedLevel, double> value) =>
+                Enumerable.Range(from, to - from + 1).Select(n => Database.Get(n)).Where(l => l.Metrics != null).Average(value);
+
+            Assert.Greater(Average(2001, 2500, l => l.Metrics.Difficulty), Average(1501, 2000, l => l.Metrics.Difficulty));
+            Assert.Less(Average(2001, 2500, l => l.Metrics.RandomWinRate), Average(1501, 2000, l => l.Metrics.RandomWinRate));
+        }
+
+        // Камни, цепь и бомба появляются в своих главах и дальше встречаются регулярно.
+        [Test]
+        public void NewMechanics_AppearInTheHardBlock()
+        {
+            foreach (var feature in new[] { LevelParams.Stone, LevelParams.Chain, LevelParams.Bomb })
+            {
+                int intro = LevelParams.IntroLevel[feature];
+                var with = Enumerable.Range(1, LevelParams.LastPrebuiltLevel)
+                    .Where(n => LevelAudit.FeaturesIn(Database.Get(n)).Contains(feature)).ToList();
+                Assert.AreEqual(intro, with.First(), feature);
+                Assert.GreaterOrEqual(with.Count, 20, feature);
+            }
+        }
+
         [Test]
         public void EndlessLevels_AreBuiltOnTheFly()
         {
-            foreach (int number in new[] { 2001, 2010, 2028 })
+            foreach (int number in new[] { 2501, 2510, 2528 })
             {
                 Assert.IsNull(Database.Get(number));
                 AssertPlayable(LevelGenerator.Generate(LevelParams.SpecFor(number)));
             }
         }
 
-        [Test, Explicit("Все 2000 уровней, несколько минут"), Category("Long")]
+        [Test, Explicit("Все 2500 уровней, несколько минут"), Category("Long")]
         public void AllLevels_PassTheAudit()
         {
             var levels = Database.Levels.OrderBy(n => n).Select(n => Database.Get(n)).ToList();
@@ -112,7 +138,7 @@ namespace BottleSort.Tests
         [Test, Explicit("Пересборка каждого 20-го уровня, долго"), Category("Long")]
         public void Generator_RebuildsEveryTwentiethLevel()
         {
-            for (int number = 20; number <= 2000; number += 20)
+            for (int number = 20; number <= LevelParams.LastPrebuiltLevel; number += 20)
                 Assert.AreEqual(LevelDatabase.Encode(Database.Get(number)), LevelDatabase.Encode(LevelAudit.BuildOne(number)), $"L{number}");
         }
     }

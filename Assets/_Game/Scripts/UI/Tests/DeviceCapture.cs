@@ -9,7 +9,7 @@ using Object = UnityEngine.Object;
 
 namespace BottleSort.UI.Tests
 {
-    // Уровни 6 и 24 и главное меню на разных телефонах с их вырезом и полосой жестов, вместе с плашкой баннера:
+    // Уровни 6, 24, 120, 640 и 1500 (много бутылок) и главное меню на разных телефонах с их вырезом и полосой жестов, вместе с плашкой баннера:
     // снимки в Docs/Screens/devices и проверка, что шапка не слипается, поле не наезжает на бустеры,
     // а баннер не закрывает ни бустеры, ни нижние кнопки меню.
     // Запуск: -runTests -testPlatform PlayMode -testFilter DeviceCapture (без -nographics).
@@ -72,7 +72,7 @@ namespace BottleSort.UI.Tests
         {
             var data = PlayerData.Current;
             data.coins = 1250;
-            data.highestUnlocked = 25;
+            data.highestUnlocked = 1600;
             data.tutorialGiftTaken = true;
             data.undoCount = 6;
             data.hintCount = 2;
@@ -96,7 +96,7 @@ namespace BottleSort.UI.Tests
             foreach (var device in Devices)
             {
                 UseDevice(device);
-                foreach (int level in new[] { 6, 24 })
+                foreach (int level in new[] { 6, 24, 120, 640, 1500 })
                 {
                     router.PlayLevel(level);
                     var game = router.Get<GameScreen>();
@@ -144,9 +144,10 @@ namespace BottleSort.UI.Tests
                 UseDevice(device);
                 yield return null;
                 yield return null;
-                RenderBannerToCamera();
+                // В меню баннера нет (внизу навигация), проверяем только, что «Играть» не лезет на панель.
                 yield return Shot($"{device.Name}_menu", device);
-                CheckBanner(device.Name + " menu", canvas, content, new[] { "Play", "RoundButtons" }, problems);
+                CheckAbove(device.Name + " menu", canvas, (RectTransform)content.Find("Play"),
+                    (RectTransform)Object.FindAnyObjectByType<BottomNav>().transform.Find("Bar"), problems);
             }
             Assert.IsEmpty(problems, string.Join("\n", problems));
         }
@@ -174,6 +175,15 @@ namespace BottleSort.UI.Tests
         }
 
         // Низ каждого элемента (с «дном» кнопки, без мягкой тени и пульсирующего ореола) — выше верха баннера хотя бы на BannerGap.
+        static void CheckAbove(string label, Canvas canvas, RectTransform upper, RectTransform lower, List<string> problems)
+        {
+            var root = (RectTransform)canvas.transform;
+            float gap = (Bounds(root, upper).yMin - Bounds(root, lower).yMax) / 2.5f;
+            Debug.Log($"[DeviceCapture] {label}: {upper.name} above {lower.name} by {gap:0.0} pt");
+            if (gap < 0f)
+                problems.Add($"{label}: {upper.name} наезжает на {lower.name} на {-gap:0.0} pt");
+        }
+
         static void CheckBanner(string label, Canvas canvas, Transform content, string[] names, List<string> problems)
         {
             var root = (RectTransform)canvas.transform;
@@ -209,11 +219,12 @@ namespace BottleSort.UI.Tests
         {
             var root = (RectTransform)canvas.transform;
             var content = game.transform.Find("Content");
-            var home = Bounds(root, (RectTransform)content.Find("Home"));
-            var plate = Bounds(root, (RectTransform)content.Find("LevelPlate"));
+            // Шапка: монеты слева и шестерёнка справа, плашка уровня второй строкой под ними.
             var coins = Bounds(root, (RectTransform)content.Find("Coins"));
-            float left = (plate.xMin - home.xMax) / 2.5f;
-            float right = (coins.xMin - plate.xMax) / 2.5f;
+            var plate = Bounds(root, (RectTransform)content.Find("LevelPlate"));
+            var settings = Bounds(root, (RectTransform)content.Find("Settings"));
+            float left = (coins.yMin - plate.yMax) / 2.5f;
+            float right = (settings.yMin - plate.yMax) / 2.5f;
             Debug.Log($"[DeviceCapture] {label}: header gaps {left:0.0} / {right:0.0} pt");
             if (left < HeaderGap || right < HeaderGap)
                 problems.Add($"{label}: шапка слиплась, зазоры {left:0.0} и {right:0.0} pt");

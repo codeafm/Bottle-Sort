@@ -31,7 +31,7 @@ namespace BottleSort.UI
                 case Theme.Rose: return Make("#6E1240", "#3A0A26", "#1A0412", "#FF3D8D", "#FFAAD2");
                 case Theme.Emerald: return Make("#0F5A3E", "#06301F", "#02150D", "#2DFFB0", "#AAFFD2");
                 case Theme.Amber: return Make("#6B4310", "#2E1C06", "#120A02", "#FFB547", "#FFDC96");
-                default: return Make("#12306E", "#071338", "#040A22", "#3A7BFF", "#96BEFF");
+                default: return Make("#2B3470", "#1F2752", "#161C42", "#3A7BFF", "#96BEFF");
             }
         }
 
@@ -43,10 +43,10 @@ namespace BottleSort.UI
         // Основной, светлый и тёмный тон каждого цвета палитры, порядок как в Core.Palette.
         static readonly string[,] Liquids =
         {
-            { "#E52630", "#EC636A", "#8E181E" }, { "#2E7BEA", "#69A0F0", "#1D4C91" }, { "#F7C51C", "#F9D55C", "#997A11" },
-            { "#2DBA55", "#68CD85", "#1C7335" }, { "#8A45D6", "#AB79E1", "#562B85" }, { "#1AC2CF", "#5AD3DC", "#107880" },
-            { "#F58A23", "#F8AB61", "#985616" }, { "#E8418F", "#EE76AE", "#902859" }, { "#9ACD2A", "#B6DB66", "#5F7F1A" },
-            { "#9C6236", "#B88E6E", "#613D21" }, { "#E8ECF4", "#EEF1F7", "#909297" }, { "#343872", "#6D7099", "#202347" }
+            { "#E01216", "#E9595C", "#8B0B0E" }, { "#243CE0", "#6676E9", "#16258B" }, { "#FFB800", "#FFCD4C", "#9E7200" },
+            { "#6CC016", "#98D35C", "#43770E" }, { "#7E24CC", "#A566DB", "#4E167E" }, { "#00B4E8", "#4CCAEF", "#007090" },
+            { "#FF6A00", "#FF974C", "#9E4200" }, { "#F0268C", "#F467AE", "#951857" }, { "#0E8C3A", "#56AE75", "#095724" },
+            { "#8A461A", "#AD7E5F", "#562B10" }, { "#F2F2F6", "#F6F6F9", "#969699" }, { "#5A6278", "#8C91A0", "#383D4A" }
         };
 
         public static Color Liquid(int color, int tone = 0) =>

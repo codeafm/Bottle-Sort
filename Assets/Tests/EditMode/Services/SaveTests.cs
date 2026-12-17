@@ -141,5 +141,21 @@ namespace BottleSort.Tests
             Assert.IsFalse(File.Exists(SaveStore.BackupPath(_service.Path)));
             Assert.AreEqual(0, _service.Load().coins);
         }
+
+        [Test]
+        public void EveryNewPlayerGetsOwnNameThatSurvivesRestart()
+        {
+            var names = new System.Collections.Generic.HashSet<string>();
+            for (int i = 0; i < 200; i++)
+            {
+                var directory = Path.Combine(_directory, "player" + i);
+                Directory.CreateDirectory(directory);
+                names.Add(Avatars.NameOf(new SaveService(directory).Load()));
+            }
+            Assert.Greater(names.Count, 195);
+
+            var first = _service.Load();
+            Assert.AreEqual(Avatars.NameOf(first), Avatars.NameOf(_service.Load()));
+        }
     }
 }

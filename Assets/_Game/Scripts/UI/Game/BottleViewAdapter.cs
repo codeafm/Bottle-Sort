@@ -68,7 +68,8 @@ namespace BottleSort.UI
         {
             _view.Show(bottle);
             // Модель из магазина подменяет классическую бутылку только на картинке, правила не меняются.
-            string skin = ShopCatalog.BottleShapeFor(bottle.Shape, bottle.Capacity, PlayerData.Current.bottleSkin);
+            string shape = BottleField.DisplayShape(bottle);
+            string skin = ShopCatalog.BottleShapeFor(shape, bottle.Capacity, PlayerData.Current.bottleSkin);
             if (skin != bottle.Shape)
                 _view.SetShape(skin);
         }

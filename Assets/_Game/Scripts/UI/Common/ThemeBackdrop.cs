@@ -15,6 +15,10 @@ namespace BottleSort.UI
         [SerializeField] RawImage gradient;
         [SerializeField] Image halo;
         [SerializeField] Image[] sparks;
+        // Тёмный узор из бутылок и звёзд поверх градиента; ореол и искорки больше не показываем
+        [SerializeField] Image pattern;
+        // В меню узор лежит поверх фона-шейдера: бутылок в мире там нет, перекрывать нечего
+        [SerializeField] bool patternOverWorld;
         [SerializeField] BackgroundView worldBackground;
 
         static readonly Dictionary<Theme, Texture2D> Textures = new Dictionary<Theme, Texture2D>();
@@ -31,23 +35,23 @@ namespace BottleSort.UI
             {
                 // Порядок тем в BackgroundTheme тот же, что в Theme.
                 worldBackground.SetTheme((BackgroundTheme)theme, first);
-                return;
+                if (!patternOverWorld)
+                    return;
             }
-            var colors = UiColors.Of(theme);
             gradient.texture = TextureFor(theme);
-            var haloColor = colors.Halo;
-            haloColor.a = 0.3f;
-            halo.color = haloColor;
+            halo.gameObject.SetActive(false);
             foreach (var spark in sparks)
-                spark.color = colors.Spark;
+                spark.gameObject.SetActive(false);
         }
 
         void Awake()
         {
-            if (worldBackground == null)
+            if (worldBackground == null || patternOverWorld)
                 return;
             gradient.gameObject.SetActive(false);
             halo.gameObject.SetActive(false);
+            if (pattern != null)
+                pattern.gameObject.SetActive(false);
             foreach (var spark in sparks)
                 spark.gameObject.SetActive(false);
         }

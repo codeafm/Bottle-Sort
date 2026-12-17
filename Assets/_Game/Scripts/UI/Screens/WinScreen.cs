@@ -17,6 +17,7 @@ namespace BottleSort.UI
 
     public sealed class WinScreen : UiScreen
     {
+        [SerializeField] ChestOpening chestOpening;
         [SerializeField] Image[] stars;
         [SerializeField] LocalizedText levelDone;
         [SerializeField] GameObject movesChip;
@@ -138,6 +139,11 @@ namespace BottleSort.UI
             {
                 if (!IsOpen)
                     return;
+                if (chestOpening != null)
+                {
+                    chestOpening.Play(total, chapter, null);
+                    return;
+                }
                 var popup = Router.Get<RewardPopup>();
                 if (chapter > 0)
                     popup.Setup("chest_chapter_title", "chest_chapter_text", total, "chest_ok", null, chapter);

@@ -5,14 +5,15 @@ using System.Text;
 
 namespace BottleSort.Core
 {
-    // Готовые уровни 1–2000 одной строкой на уровень. Сборка с отбором по сложности занимает минуты,
-    // поэтому на устройстве уровни берутся отсюда, а генератор работает только для 2001+.
+    // Готовые уровни 1–2500 одной строкой на уровень. Сборка с отбором по сложности занимает минуты,
+    // поэтому на устройстве уровни берутся отсюда, а генератор работает только для 2501+.
     //
     // L12|t=Normal|r=Hard|u=4|p=17|x=1|k=5|m=0|ok=1|b=RGBY BBRG - -;f3|s=0-3,1-3|ds=41.2|rw=0.5|gw=0.6|bw=0.6
     // rt — номер пересборки с другим seed, если уровень повторял соседа (LevelAudit).
     // Бутылка: слои снизу вверх или «-», дальше через «;» её свойства: c — вместимость, если не U; f — лёд;
     // L — замок; w — ткань (сколько собрать); k — цвет замка; a — принимает только цвет; p — пипетка; o — нельзя выливать; h — скрытые;
-    // x — перевороты; s — форма; r — рецепт фигурки.
+    // x — перевороты; s — форма; r — рецепт фигурки; B — ходов до взрыва бомбы; G — сколько нижних слоёв каменные;
+    // J — номер цепи (у пары бутылок один номер).
     public sealed class LevelDatabase
     {
         public const string Header = "# bottle sort levels";
@@ -182,6 +183,9 @@ namespace BottleSort.Core
                 if (!bottle.CanPourOut) s.Append(";o");
                 if (bottle.HiddenCount > 0) s.Append(";h").Append(Num(bottle.HiddenCount));
                 if (bottle.FlipsLeft > 0) s.Append(";x").Append(Num(bottle.FlipsLeft));
+                if (bottle.Fuse > 0) s.Append(";B").Append(Num(bottle.Fuse));
+                if (bottle.Stones > 0) s.Append(";G").Append(Num(bottle.Stones));
+                if (bottle.Chain > 0) s.Append(";J").Append(Num(bottle.Chain));
                 if (bottle.Shape != Bottle.DefaultShape) s.Append(";s").Append(bottle.Shape);
                 if (bottle.Recipe != null)
                 {
@@ -200,7 +204,7 @@ namespace BottleSort.Core
             {
                 var parts = token.Split(';');
                 int capacity = unit, frozen = 0, lockColor = Palette.AnyColor, accept = Palette.AnyColor;
-                int pourLimit = 0, hidden = 0, flips = 0, cloth = 0;
+                int pourLimit = 0, hidden = 0, flips = 0, cloth = 0, fuse = 0, stones = 0, chain = 0;
                 bool locked = false, canPourOut = true;
                 string shape = Bottle.DefaultShape;
                 byte[] recipe = null;
@@ -219,6 +223,9 @@ namespace BottleSort.Core
                         case 'o': canPourOut = false; break;
                         case 'h': hidden = Int(value); break;
                         case 'x': flips = Int(value); break;
+                        case 'B': fuse = Int(value); break;
+                        case 'G': stones = Int(value); break;
+                        case 'J': chain = Int(value); break;
                         // В базе большая колба записана ещё старым id мерной колбы
                         case 's': shape = value == "cylinder" ? LevelGenerator.FlaskShape : value; break;
                         case 'r':
@@ -229,7 +236,7 @@ namespace BottleSort.Core
                     }
                 }
 
-                var bottle = new Bottle(capacity, shape, accept, lockColor, pourLimit, canPourOut, recipe);
+                var bottle = new Bottle(capacity, shape, accept, lockColor, pourLimit, canPourOut, recipe, stones, chain);
                 if (parts[0] != "-")
                     foreach (char letter in parts[0])
                         bottle.Push(Palette.FromLetter(letter));
@@ -238,6 +245,7 @@ namespace BottleSort.Core
                 bottle.ClothLeft = cloth;
                 bottle.HiddenCount = hidden;
                 bottle.FlipsLeft = flips;
+                bottle.Fuse = fuse;
                 bottles.Add(bottle);
             }
             return new LevelState(unit, bottles);

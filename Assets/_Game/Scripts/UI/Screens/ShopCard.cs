@@ -71,7 +71,7 @@ namespace BottleSort.UI
                     break;
                 case State.Owned:
                     pillLabel.text = Loc.Get("shop_select");
-                    pill.SetColors(UiColors.Hex("#35C7FF"), UiColors.Hex("#0870E8"));
+                    pill.SetColors(UiColors.Hex("#B48CFF"), UiColors.Hex("#5A2BC7"));
                     break;
                 case State.Affordable:
                     pillLabel.text = Loc.Number(price);
@@ -79,11 +79,11 @@ namespace BottleSort.UI
                     break;
                 case State.TooExpensive:
                     pillLabel.text = Loc.Number(price);
-                    pill.SetColors(new Color(1f, 1f, 1f, 0.12f), new Color(1f, 1f, 1f, 0.12f));
+                    pill.SetColors(UiColors.Hex("#2A0E5C", 0.75f), UiColors.Hex("#1A0838", 0.75f));
                     break;
                 default:
                     pillLabel.text = Loc.Format("shop_from_level", unlockLevel);
-                    pill.SetColors(new Color(1f, 1f, 1f, 0.12f), new Color(1f, 1f, 1f, 0.12f));
+                    pill.SetColors(UiColors.Hex("#2A0E5C", 0.75f), UiColors.Hex("#1A0838", 0.75f));
                     break;
             }
         }

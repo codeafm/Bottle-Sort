@@ -4,7 +4,7 @@ using UnityEngine.EventSystems;
 
 namespace BottleSort.UI
 {
-    // Ячейка поля: зона касания, подъём при выборе, тряска, галочка «собрано».
+    // Ячейка поля: зона касания, подъём при выборе, тряска.
     // Картинка бутылки (IBottleView) лежит внутри visual и двигается вместе с ним.
     public sealed class BottleSlot : MonoBehaviour, IPointerDownHandler
     {
@@ -48,17 +48,8 @@ namespace BottleSort.UI
                 visual.anchoredPosition = target;
         }
 
-        public void SetDone(bool done, bool animated)
-        {
-            if (doneBadge.activeSelf == done)
-                return;
-            doneBadge.SetActive(done);
-            if (done && animated)
-            {
-                doneBadge.transform.localScale = Vector3.zero;
-                Tweens.Scale(doneBadge.transform, Vector3.one, 0.35f, Ease.OutBack);
-            }
-        }
+        // Галочку заказчик убрал: собранную бутылку отмечают спираль и пробка
+        public void SetDone(bool done, bool animated) => doneBadge.SetActive(false);
 
         public void Shake()
         {

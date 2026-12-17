@@ -311,168 +311,18 @@ namespace BottleSort.UI.Editor
         static UiScreen BuildLevels(Transform safeArea)
         {
             var screen = ScreenRoot<LevelMapScreen>(safeArea, "LevelMapScreen", out var content);
-
-            var scrollRect = Node("Scroll", content).Fill(0, 150, 0, 0);
+            var scrollRect = Node("Scroll", content).Fill(0, 100, 0, 0);
             var scroll = scrollRect.gameObject.AddComponent<ScrollRect>();
             scroll.horizontal = false;
-            scroll.movementType = ScrollRect.MovementType.Elastic;
             var viewport = Node("Viewport", scrollRect).Fill();
             viewport.gameObject.AddComponent<RectMask2D>();
-            var viewportImage = viewport.gameObject.AddComponent<Image>();
-            viewportImage.color = Color.clear;
+            viewport.gameObject.AddComponent<Image>().color = Color.clear;
             var mapContent = Node("Content", viewport);
-            mapContent.anchorMin = new Vector2(0f, 1f);
-            mapContent.anchorMax = new Vector2(1f, 1f);
-            mapContent.pivot = new Vector2(0.5f, 1f);
-            mapContent.sizeDelta = new Vector2(0f, M(2000));
             scroll.viewport = viewport;
             scroll.content = mapContent;
-
-            var dot = Image(mapContent, "Path Dot 1", "circle", Color.white);
-            dot.rectTransform.anchorMin = dot.rectTransform.anchorMax = new Vector2(0.5f, 1f);
-            dot.gameObject.SetActive(false);
-            var node = BuildLevelNode(mapContent);
-            node.name = "Level Node 1";
-
-            var back = BackButton(content);
-            ((RectTransform)back.transform.parent).Place(new Vector2(0f, 1f), new Vector2(20, -10),
-                new Vector2(IconButtonSize, IconButtonSize));
-            var title = Text(content, "Title", DisplayFont, 28, Color.white, TextAlignmentOptions.Center, "map_title");
-            title.rectTransform.TopBand(10, IconButtonSize, 80, 80);
-            Shadow(title, Hex("#001446", 0.7f), -0.8f);
-
-            var starsPill = Rounded(content, "Stars", 20, Hex("#0A1A50", 0.6f));
-            starsPill.rectTransform.Place(new Vector2(1f, 1f), new Vector2(-20, -14), new Vector2(76, 43));
-            Border(starsPill.transform, 20, Hex("#FFD66E", 0.55f));
-            var starIcon = Image(starsPill.transform, "Icon", "star_on", Color.white);
-            starIcon.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(13.5f, 0), new Vector2(20, 20), new Vector2(0f, 0.5f));
-            var totalStars = Text(starsPill.transform, "Count", DisplayFont, 18, Color.white, TextAlignmentOptions.MidlineLeft);
-            totalStars.rectTransform.Fill(39.5f, 0, 8, 0);
-            totalStars.text = "0";
-
-            var card = Rounded(content, "Chapter", 20, Color.white);
-            card.rectTransform.TopBand(10 + IconButtonSize + 12, 66, 20, 20);
-            Gradient(card, Hex("#123C87", 0.85f), Hex("#061B42", 0.85f));
-            Border(card.transform, 20, Hex("#78C8FF", 0.45f));
-            var previous = ChapterArrow(card.transform, "Previous", true);
-            var next = ChapterArrow(card.transform, "Next", false);
-            var chapterTitle = Text(card.transform, "Title", HeavyFont, 12, Hex("#7FE3FF"), TextAlignmentOptions.MidlineLeft, "map_chapter");
-            chapterTitle.characterSpacing = Spacing(1f, 12);
-            chapterTitle.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(17.5f, 12.6f), new Vector2(200, 18), new Vector2(0f, 0.5f));
-            chapterTitle.enableAutoSizing = true;
-            chapterTitle.fontSizeMin = M(8);
-            chapterTitle.fontSizeMax = M(12);
-            var chapterName = Text(card.transform, "Name", DisplayFont, 22, Color.white, TextAlignmentOptions.MidlineLeft, "chapter_1");
-            chapterName.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(17.5f, -7f), new Vector2(200, 28), new Vector2(0f, 0.5f));
-            chapterName.enableAutoSizing = true;
-            chapterName.fontSizeMin = M(14);
-            chapterName.fontSizeMax = M(22);
-            var count = Text(card.transform, "Count", HeavyFont, 13, Color.white, TextAlignmentOptions.MidlineRight);
-            count.rectTransform.Place(new Vector2(1f, 0.5f), new Vector2(-17.5f, 7.5f), new Vector2(96, 18), new Vector2(1f, 0.5f));
-            count.text = "0 / 50";
-            var bar = Rounded(card.transform, "Bar", 5, Hex("#000000", 0.4f));
-            bar.rectTransform.Place(new Vector2(1f, 0.5f), new Vector2(-17.5f, -11.4f), new Vector2(96, 10), new Vector2(1f, 0.5f));
-            var fill = Rounded(bar.transform, "Fill", 5, Color.white);
-            fill.rectTransform.anchorMin = Vector2.zero;
-            fill.rectTransform.anchorMax = new Vector2(0.15f, 1f);
-            fill.rectTransform.offsetMin = fill.rectTransform.offsetMax = Vector2.zero;
-            Gradient(fill, Hex("#66E9FF"), Hex("#35F4FF"), true);
-
-            var toast = BuildToast(content, 150);
-
-            Set(screen, "backButton", back);
-            Set(screen, "totalStars", totalStars);
-            Set(screen, "chapterTitle", chapterTitle.GetComponent<LocalizedText>());
-            Set(screen, "chapterName", chapterName.GetComponent<LocalizedText>());
-            Set(screen, "chapterCount", count);
-            Set(screen, "chapterFill", fill.rectTransform);
-            Set(screen, "previousChapter", previous);
-            Set(screen, "nextChapter", next);
-            Set(screen, "scroll", scroll);
-            Set(screen, "content", mapContent);
-            Set(screen, "nodes", new List<LevelNode> { node });
-            Set(screen, "dots", new List<Image> { dot });
-            Set(screen, "toast", toast);
+            BuildToast(content, 150);
+            JourneySetup.Populate(screen.gameObject);
             return screen;
-        }
-
-        // Стрелки глав — в макете их нет, поэтому это маленькие шевроны в полях карточки,
-        // а зона касания 44 pt лежит поверх края текста.
-        static Button ChapterArrow(Transform card, string name, bool left)
-        {
-            var root = Node(name, card);
-            root.Place(new Vector2(left ? 0f : 1f, 0.5f), new Vector2(left ? 8 : -8, 0), new Vector2(44, 66), new Vector2(left ? 0.3f : 0.7f, 0.5f));
-            var icon = Image(root, "Icon", left ? "icon_back" : "icon_arrow_right", White(0.6f));
-            icon.rectTransform.Place(new Vector2(left ? 0.3f : 0.7f, 0.5f), Vector2.zero, new Vector2(12, 12));
-            return Button(root.gameObject);
-        }
-
-        static LevelNode BuildLevelNode(Transform parent)
-        {
-            var root = Node("NodeTemplate", parent);
-            root.anchorMin = root.anchorMax = new Vector2(0.5f, 1f);
-            root.sizeDelta = M(78, 78);
-            var node = root.gameObject.AddComponent<LevelNode>();
-
-            var ring = Image(root, "Ring", "ring", Hex("#9BFF4F"));
-            ring.rectTransform.sizeDelta = M(78, 78);
-            Group(ring.gameObject, 0.85f, false);
-            Motion(ring.gameObject, IdleMotion.Kind.RingOut, 1.6f, 0.55f);
-
-            // Свечение текущего: box-shadow 0 0 28px rgba(155,255,79,.75) вокруг круга 78.
-            var glow = Image(root, "Glow", "glow", Hex("#9BFF4F", 0.9f));
-            glow.rectTransform.sizeDelta = M(78 + 70, 78 + 70);
-            var face = Image(root, "Face", "node_done", Color.white, true);
-            face.rectTransform.sizeDelta = M(58, 58);
-            var lockIcon = Image(face.transform, "Lock", "icon_lock", Hex("#DCE8FF", 0.85f));
-            lockIcon.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0, 9), new Vector2(16, 16));
-            var crown = Image(face.transform, "Crown", "crown", Color.white);
-            crown.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0, 9), new Vector2(24, 20));
-            var number = Text(face.transform, "Number", DisplayFont, 22, Hex("#5A2A00"));
-            number.rectTransform.Fill();
-            number.text = "1";
-
-            var starsRoot = Node("Stars", root);
-            starsRoot.Place(new Vector2(0.5f, 1f), new Vector2(0, -2), new Vector2(50, 16), new Vector2(0.5f, 0f));
-            var stars = new List<Image>();
-            for (int i = 0; i < 3; i++)
-            {
-                var star = Image(starsRoot, "Star " + i, "star_on", Color.white);
-                star.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2((i - 1) * 17, 0), new Vector2(16, 16));
-                stars.Add(star);
-            }
-
-            var bubble = Rounded(root, "PlayBubble", 12, Color.white);
-            // В макете translateX(-50%) у пузыря перебит анимацией bob, поэтому он начинается от центра узла.
-            bubble.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0, 42 - 26), new Vector2(67, 26), new Vector2(0f, 0f));
-            var bubbleText = Text(bubble.transform, "Label", HeavyFont, 13, Hex("#0E6B17"), TextAlignmentOptions.Center, "map_play");
-            bubbleText.rectTransform.Fill();
-            Motion(bubble.gameObject, IdleMotion.Kind.Float, 1.8f, M(5));
-
-            var tutorial = Text(root, "Tutorial", HeavyFont, 11, Hex("#CFE6FF"), TextAlignmentOptions.Center, "map_tutorial");
-            tutorial.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0, -2), new Vector2(90, 16), new Vector2(0.5f, 1f));
-
-            var button = Button(face.gameObject, root);
-            Set(node, "button", button);
-            Set(node, "face", face);
-            Set(node, "faceRect", face.rectTransform);
-            Set(node, "number", number);
-            Set(node, "starsRoot", starsRoot.gameObject);
-            Set(node, "stars", stars);
-            Set(node, "lockIcon", lockIcon.gameObject);
-            Set(node, "crown", crown.gameObject);
-            Set(node, "ring", ring.gameObject);
-            Set(node, "currentGlow", glow.gameObject);
-            Set(node, "playBubble", bubble.gameObject);
-            Set(node, "tutorialLabel", tutorial.gameObject);
-            Set(node, "doneSprite", Sprite("node_done"));
-            Set(node, "currentSprite", Sprite("node_current"));
-            Set(node, "lockedSprite", Sprite("node_locked"));
-            Set(node, "bossSprite", Sprite("node_boss"));
-            Set(node, "starOn", Sprite("star_on"));
-            Set(node, "starOff", Sprite("star_off"));
-            root.gameObject.SetActive(false);
-            return node;
         }
     }
 }

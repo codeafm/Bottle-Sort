@@ -1,5 +1,6 @@
 // Струя: сужается книзу, поперёк — тот же трёхтоновый градиент, что у жидкости, вдоль бегут мягкие блики.
-// uv.x поперёк квада (струя занимает середину, остальное — свечение), uv.y = 0 у горлышка, 1 у поверхности.
+// Струя тонкая и прямая, как льётся настоящая вода с небольшой высоты; перед обрывом истончается.
+// uv.x поперёк квада (струя занимает середину, по краям запас на сглаживание), uv.y = 0 у горлышка, 1 у поверхности.
 Shader "BottleSort/PourStream"
 {
     Properties
@@ -11,6 +12,7 @@ Shader "BottleSort/PourStream"
         _Width ("Stream share of quad width", Range(0.1, 1)) = 0.34
         _FlowPeriod ("Highlight period, world", Float) = 0.69
         _FlowSpeed ("Highlight speed, world/s", Float) = 2.45
+        _Thin ("Thinning before the cut", Range(0, 1)) = 0
     }
 
     SubShader
@@ -29,7 +31,7 @@ Shader "BottleSort/PourStream"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
-                float _Length, _Grow, _Cut, _Width, _FlowPeriod, _FlowSpeed;
+                float _Length, _Grow, _Cut, _Width, _FlowPeriod, _FlowSpeed, _Thin;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };
@@ -49,8 +51,12 @@ Shader "BottleSort/PourStream"
                 if (v > _Grow || v < _Cut)
                     return 0;
 
-                // У поверхности струя чуть уже, чем у горлышка
-                float halfW = _Width * 0.5 * lerp(1.0, 0.72, v);
+                // Падая, вода разгоняется и струя чуть сужается книзу
+                float halfW = _Width * 0.5 * lerp(1.0, 0.8, sqrt(v));
+                // Голова струи, пока она летит вниз, — капелька чуть шире
+                float head = saturate(1.0 - (_Grow - v) * _Length / 0.06) * step(_Grow, 0.999);
+                halfW *= 1.0 + 0.45 * head * head;
+                halfW *= lerp(1.0, 0.4, _Thin);
                 float x = i.uv.x - 0.5;
                 float edge = abs(x) - halfW;
                 float aa = max(fwidth(i.uv.x), 1e-4);
@@ -66,16 +72,13 @@ Shader "BottleSort/PourStream"
 
                 float phase = frac((v * _Length - _Time.y * _FlowSpeed) / _FlowPeriod);
                 float shine = phase < 0.21 ? phase / 0.21 : saturate(1.0 - (phase - 0.21) / 0.29);
-                tone = lerp(tone, 1.0, 0.2 * shine);
+                tone = lerp(tone, 1.0, 0.12 * shine);
 
-                // Мягкое свечение вокруг струи цветом жидкости
-                float glowFalloff = saturate(1.0 - max(edge, 0.0) / max(0.5 - halfW, 1e-3));
-                float glow = 0.45 * glowFalloff * glowFalloff * (1.0 - body);
 
                 // Кончик у горлышка и у поверхности не обрывается резко
                 float ends = saturate((v - _Cut) * _Length / 0.04) * saturate((_Grow - v) * _Length / 0.04 + 0.3);
 
-                half4 result = half4(tone * body, body) + half4(c * glow, glow) * (1.0 - body);
+                half4 result = half4(tone * body, body);
                 return result * ends * _Color.a;
             }
             ENDHLSL

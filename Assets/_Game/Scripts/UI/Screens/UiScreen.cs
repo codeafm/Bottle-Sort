@@ -14,7 +14,10 @@ namespace BottleSort.UI
         Gift,
         Reward,
         Calendar,
-        Wheel
+        Wheel,
+        Profile,
+        Rating,
+        EditProfile
     }
 
     // Экран — панель в сцене Main. Переход: fade + лёгкий scale за 0.25 с.
@@ -22,6 +25,7 @@ namespace BottleSort.UI
     public abstract class UiScreen : MonoBehaviour
     {
         public const float TransitionTime = 0.25f;
+        public const float SlideTime = 0.28f;
 
         [SerializeField] RectTransform transitionRoot;
 
@@ -37,6 +41,9 @@ namespace BottleSort.UI
         protected CanvasGroup Group => _group != null ? _group : _group = GetComponent<CanvasGroup>();
         RectTransform Content => transitionRoot != null ? transitionRoot : (RectTransform)transform;
 
+        // Экран стоит на месте: не въезжает, не уезжает и не масштабируется
+        public bool Settled => ((RectTransform)transform).anchoredPosition == Vector2.zero && Content.localScale == Vector3.one;
+
         public void Attach(ScreenRouter router)
         {
             Router = router;
@@ -49,6 +56,9 @@ namespace BottleSort.UI
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
             Group.blocksRaycasts = true;
+            // Экран мог ещё уезжать после перехода по вкладкам.
+            Tweens.Kill(transform, "move");
+            ((RectTransform)transform).anchoredPosition = Vector2.zero;
             OnOpen();
             if (!animated)
             {
@@ -82,6 +92,37 @@ namespace BottleSort.UI
                     gameObject.SetActive(false);
             });
             Tweens.Scale(Content, Vector3.one * (IsPopup ? 0.9f : 0.97f), TransitionTime);
+        }
+
+        public void SlideIn(int direction)
+        {
+            IsOpen = true;
+            gameObject.SetActive(true);
+            transform.SetAsLastSibling();
+            Group.blocksRaycasts = true;
+            OnOpen();
+            Tweens.Kill(Group, "fade");
+            Group.alpha = 1f;
+            Content.localScale = Vector3.one;
+            var rect = (RectTransform)transform;
+            rect.anchoredPosition = new Vector2(direction * rect.rect.width, 0f);
+            Tweens.Move(rect, Vector2.zero, SlideTime, Ease.OutCubic);
+        }
+
+        public void SlideOut(int direction)
+        {
+            if (!IsOpen)
+                return;
+            IsOpen = false;
+            Group.blocksRaycasts = false;
+            OnClose();
+            var rect = (RectTransform)transform;
+            Tweens.Move(rect, new Vector2(-direction * rect.rect.width, 0f), SlideTime, Ease.OutCubic, () =>
+            {
+                rect.anchoredPosition = Vector2.zero;
+                if (!IsOpen)
+                    gameObject.SetActive(false);
+            });
         }
 
         protected virtual void OnOpen() { }

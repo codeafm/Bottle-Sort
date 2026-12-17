@@ -17,7 +17,7 @@ namespace BottleSort.UI
     }
 
     // Что UI нужно знать об уровне, кроме раскладки: тема главы, тег в шапке, награда.
-    // Параметры генератора по номеру уровня — в Core (LevelParams), сами уровни 1–2000 — в базе (LevelLoader).
+    // Параметры генератора по номеру уровня — в Core (LevelParams), сами уровни 1–2500 — в базе (LevelLoader).
     public static class LevelPlan
     {
         static readonly Theme[] ChapterThemes =
@@ -25,7 +25,7 @@ namespace BottleSort.UI
             Theme.Navy, Theme.Teal, Theme.Violet, Theme.Emerald, Theme.Rose, Theme.Amber, Theme.Navy, Theme.Teal,
             Theme.Violet, Theme.Rose, Theme.Emerald, Theme.Amber, Theme.Navy, Theme.Teal, Theme.Amber, Theme.Violet,
             Theme.Teal, Theme.Rose, Theme.Emerald, Theme.Violet, Theme.Amber, Theme.Navy, Theme.Emerald, Theme.Rose,
-            Theme.Navy
+            Theme.Navy, Theme.Emerald, Theme.Teal, Theme.Amber, Theme.Violet, Theme.Rose
         };
 
         public static int ChapterOf(int level) => LevelSchedule.ChapterOf(level);

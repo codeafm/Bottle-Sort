@@ -50,9 +50,20 @@ namespace BottleSort.UI
         public List<int> chapterChests = new List<int>();
         public bool noAds;
 
+        // Награды «Путешествия» на карте: какие уже забраны и с какого уровня они считаются (см. Journey).
+        public List<int> journeyClaimed = new List<int>();
+        public int journeyFrom = -1;
+
         // Про какие фишки уже показана карточка «Новое!»; версия — чтобы старым игрокам отметить знакомые один раз
         public List<string> seenFeatures = new List<string>();
         public int featureCardsVersion;
+
+        // Профиль. avatar — имя спрайта из Resources/Avatars, avatarFrame — из Resources/AvatarFrames.
+        public string playerName = "";
+        // Из него складывается имя по умолчанию (PlayerNames), 0 — ещё не выдано
+        public int nameSeed;
+        public string avatar = "";
+        public string avatarFrame = "frame_avatar";
 
         [NonSerialized] SaveService _storage;
 

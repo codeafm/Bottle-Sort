@@ -154,10 +154,10 @@ namespace BottleSort.Tests
             Assert.AreEqual(1, LoadsOf(BannerPlacement.Menu));
         }
 
-        [TestCase(ScreenId.Menu, BannerPlacement.Menu)]
-        [TestCase(ScreenId.Levels, BannerPlacement.Menu)]
+        [TestCase(ScreenId.Menu, BannerPlacement.None)]
+        [TestCase(ScreenId.Levels, BannerPlacement.None)]
         [TestCase(ScreenId.Game, BannerPlacement.Game)]
-        [TestCase(ScreenId.Shop, BannerPlacement.Menu)]
+        [TestCase(ScreenId.Shop, BannerPlacement.None)]
         [TestCase(ScreenId.Win, BannerPlacement.Game)]
         [TestCase(ScreenId.Splash, BannerPlacement.None)]
         public void ScreensMapToPlacements(ScreenId screen, BannerPlacement placement)

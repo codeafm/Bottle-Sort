@@ -9,9 +9,9 @@ namespace BottleSort.Services
         public bool NoAds;
     }
 
-    // Решение заказчика: баннер виден всегда — в меню, на карте, в магазине, в игре на любом уровне
-    // (и на обучении), на победе и поверх попапов. Прячем только на заставке, пока идёт полноэкранная
-    // реклама и после покупки «Без рекламы». Место под него внизу (320×50 над safe area) держит ui.
+    // Решение заказчика (декабрь 2026): баннер только в игре — на любом уровне, на обучении, на победе
+    // и поверх их попапов. В меню и на его вкладках баннера нет, там внизу навигация. Прячем и пока идёт
+    // полноэкранная реклама, и после покупки «Без рекламы». Место под него в игре держит ui.
     public static class BannerRules
     {
         // Попапы своего экрана не меняют: под ними остаётся баннер той сцены, где они открыты.
@@ -19,13 +19,11 @@ namespace BottleSort.Services
         {
             switch (screen)
             {
-                case ScreenId.Splash:
-                    return BannerPlacement.None;
                 case ScreenId.Game:
                 case ScreenId.Win:
                     return BannerPlacement.Game;
                 default:
-                    return BannerPlacement.Menu;
+                    return BannerPlacement.None;
             }
         }
 

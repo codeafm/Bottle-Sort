@@ -27,11 +27,41 @@ namespace BottleSort.Services
 
         [DllImport("__Internal")]
         static extern void BottleSortNotify(int type);
+
+        [DllImport("__Internal")]
+        static extern void BottleSortSoft(float intensity);
+
+        [DllImport("__Internal")]
+        static extern void BottleSortRigid(float intensity);
 #endif
 
         public static bool Enabled => PlayerData.Current.vibrationOn;
 
         public static void Light() => Impact(HapticStrength.Light);
+
+        // Мягкий толчок для бутылок: взял — 0.55, опустил — 0.35, перелил — 0.8. На Android — короткий слабый импульс.
+        public static void Soft(float intensity)
+        {
+            if (!Enabled)
+                return;
+#if UNITY_IOS && !UNITY_EDITOR
+            BottleSortSoft(intensity);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            VibrateAndroid(Mathf.RoundToInt(Mathf.Lerp(6f, 14f, intensity)), Mathf.RoundToInt(Mathf.Lerp(35f, 110f, intensity)));
+#endif
+        }
+
+        // Чёткий «стеклянный» щелчок: взять бутылку, поставить, вернуть после налива.
+        public static void Rigid(float intensity)
+        {
+            if (!Enabled)
+                return;
+#if UNITY_IOS && !UNITY_EDITOR
+            BottleSortRigid(intensity);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            VibrateAndroid(Mathf.RoundToInt(Mathf.Lerp(10f, 20f, intensity)), Mathf.RoundToInt(Mathf.Lerp(90f, 200f, intensity)));
+#endif
+        }
 
         public static void Impact(HapticStrength strength)
         {
